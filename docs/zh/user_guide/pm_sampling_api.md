@@ -37,12 +37,12 @@ Start/Stop 可反复执行，多个窗口的样本累积在同一会话中；Sto
 | 3 | `MSPTI_PM_SAMPLING_METRIC_ID_AICUBE_UTIL` | AI Cube 利用率 | % |
 | 4 | `MSPTI_PM_SAMPLING_METRIC_ID_HBM_BW_UTIL` | HBM 带宽利用率 | % |
 | 5 | `MSPTI_PM_SAMPLING_METRIC_ID_HBM_MEM_UTIL` | HBM 内存利用率（已用容量/总容量） | % |
-| 6 | `MSPTI_PM_SAMPLING_METRIC_ID_HCCS_TX_BW` | HCCS 发送带宽（逐链路上报） | bytes/s |
-| 7 | `MSPTI_PM_SAMPLING_METRIC_ID_HCCS_RX_BW` | HCCS 接收带宽（逐链路上报） | bytes/s |
-| 8 | `MSPTI_PM_SAMPLING_METRIC_ID_PCIE_TX_BW` | PCIe 发送带宽 | bytes/s |
-| 9 | `MSPTI_PM_SAMPLING_METRIC_ID_PCIE_RX_BW` | PCIe 接收带宽 | bytes/s |
-| 10 | `MSPTI_PM_SAMPLING_METRIC_ID_ROCE_TX_BW` | RoCE 发送带宽 | bytes/s |
-| 11 | `MSPTI_PM_SAMPLING_METRIC_ID_ROCE_RX_BW` | RoCE 接收带宽 | bytes/s |
+| 6 | `MSPTI_PM_SAMPLING_METRIC_ID_HCCS_TX_BW` | HCCS 发送带宽（逐链路上报） | Byte/s |
+| 7 | `MSPTI_PM_SAMPLING_METRIC_ID_HCCS_RX_BW` | HCCS 接收带宽（逐链路上报） | Byte/s |
+| 8 | `MSPTI_PM_SAMPLING_METRIC_ID_PCIE_TX_BW` | PCIe 发送带宽 | Byte/s |
+| 9 | `MSPTI_PM_SAMPLING_METRIC_ID_PCIE_RX_BW` | PCIe 接收带宽 | Byte/s |
+| 10 | `MSPTI_PM_SAMPLING_METRIC_ID_ROCE_TX_BW` | RoCE 发送带宽 | Byte/s |
+| 11 | `MSPTI_PM_SAMPLING_METRIC_ID_ROCE_RX_BW` | RoCE 接收带宽 | Byte/s |
 | 12 | `MSPTI_PM_SAMPLING_METRIC_ID_POWER` | 功耗 | W |
 | 13 | `MSPTI_PM_SAMPLING_METRIC_ID_TEMPERATURE` | 温度 | 摄氏度 |
 | 14 | `MSPTI_PM_SAMPLING_METRIC_ID_AICORE_FREQ` | AI Core 当前频率 | MHz |
@@ -71,7 +71,7 @@ typedef struct
     char shortName[64];                     // 指标短名，如 "power"、"hccs_tx_bw"
     msptiPmSamplingMetricGroup metricGroup; // 指标分组
     msptiPmSamplingMetricDataType dataType; // 数据类型
-    char unit[32];                          // 值的单位字符串，如 "bytes/s"、"%"、"W"
+    char unit[32];                          // 值的单位字符串，如 "Byte/s"、"%"、"W"
     bool available;                         // 该指标在当前芯片型号上是否可采
 } msptiPmSamplingMetricProperties;
 ```
@@ -91,7 +91,7 @@ metricGroup 与 dataType 的取值如下：
 | --- | --- | --- |
 | 0 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_RATIO` | 无量纲比值 |
 | 1 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_PERCENT` | 百分比 |
-| 2 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_THROUGHPUT` | 吞吐（bytes/s） |
+| 2 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_THROUGHPUT` | 吞吐（Byte/s） |
 | 3 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_POWER` | 功耗（W） |
 | 4 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_TEMPERATURE` | 温度（摄氏度） |
 | 5 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_FREQUENCY` | 频率（MHz） |

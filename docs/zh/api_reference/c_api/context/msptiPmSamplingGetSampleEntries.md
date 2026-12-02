@@ -29,7 +29,7 @@
 
 按索引获取样本的自描述值条目列表。
 
-样本由自描述条目组成，每条携带指标ID、硬件实例ID与值，因此样本的条目数不固定，通常大于等于配置的指标数（逐实例指标会为每个实例产出一条）。pCounterDataImage配置为NULL时查询内部样本队列。pEntries配置为NULL时只填充pNumEntries，用于查询条目数（两段式取数）。
+样本由自描述值条目组成，每条携带指标ID、硬件实例ID与值，因此样本的条目数不固定，通常大于等于配置的指标数（逐实例指标会为每个实例产出一条）。pCounterDataImage配置为NULL时查询内部样本队列。pEntries配置为NULL时只填充pNumEntries，用于查询条目数（两段式取数）。
 
 与msptiPmSamplingGetSampleInfo配合使用：本接口取值条目，后者取时间窗口。
 
