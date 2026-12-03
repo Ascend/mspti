@@ -77,6 +77,8 @@ chmod +x mindstudio-profiler-tools-interface_{version}_{arch}.run
 
 安装命令支持`--install-path=<path>`等参数，具体使用方式请参见[参数说明](#61-参数说明)。
 
+如果安装前已使能CANN环境变量（例如以CANN运行用户执行`source ${install_path}/set_env.sh`，其中`${install_path}`为CANN安装路径，例如`/usr/local/Ascend/cann`），安装脚本会自动识别`ASCEND_HOME_PATH`环境变量指向的有效CANN安装目录，并将msPTI安装到该目录下；未使能该环境变量或该目录不是有效的CANN安装目录时，则安装到[默认路径](#61-参数说明)。
+
 执行安装命令时，会自动执行--check检查，校验软件包的一致性和完整性，出现如下回显信息，表示软件包校验成功。
 
 ```text
@@ -145,8 +147,8 @@ msPTI工具run包的安装命令可配置如下参数：
 | 参数     | 可选/必选 | 说明                                                                                                                                                                               |
 | --------| -------  |----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | --install | 可选 | 安装软件包。可配置--install-path参数指定软件的安装路径；不配置--install-path参数时，则直接安装到默认路径下。                                                                                                             |
-| --uninstall | 可选 | 卸载软件包。可配置--install-path参数指定软件安装时的路径；不配置--install-path参数时，则直接卸载默认路径下的msPTI。|
-| --install-path | 可选 | 安装路径，必须指定到CANN层目录，比如/usr/local/Ascend/cann-9.0.0。如果用户未指定安装路径，则软件会安装到默认路径下，默认安装路径如下：<br>&#8226; root用户：“/usr/local/Ascend/cann”。<br>&#8226; 非root用户：“${HOME}/Ascend/cann”，${HOME}为当前用户的家目录。 |
+| --uninstall | 可选 | 卸载软件包。可配置--install-path参数指定软件安装时的路径；不配置--install-path参数时，则直接卸载默认路径下的msPTI（已使能CANN环境变量时，默认路径为ASCEND_HOME_PATH指向的CANN目录）。|
+| --install-path | 可选 | 安装路径，必须指定到CANN层目录，比如/usr/local/Ascend/cann-9.0.0。如果用户未指定安装路径，则优先使用环境变量ASCEND_HOME_PATH指向的CANN目录（已使能CANN环境变量时）；未设置该环境变量时，软件会安装到默认路径下，默认安装路径如下：<br>&#8226; root用户：“/usr/local/Ascend/cann”。<br>&#8226; 非root用户：“${HOME}/Ascend/cann”，${HOME}为当前用户的家目录。 |
 | --install-for-all | 可选 | 安装时，允许其他用户具有安装用户组的权限。当安装携带该参数时，支持其他用户使用msPTI运行业务，但该参数存在安全风险，请谨慎使用。                                                                                                               |
 
 安装run包还可指定其他参数，具体可通过./xxx.run --help命令查看。

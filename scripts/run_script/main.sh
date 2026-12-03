@@ -100,6 +100,13 @@ function execute_run() {
 }
 
 function get_default_install_path() {
+    if [ -n "${ASCEND_HOME_PATH}" ]; then
+        if [ -d "${ASCEND_HOME_PATH}" ] && [ -f "${ASCEND_HOME_PATH}/${CANN_UNINSTALL_SCRIPT}" ]; then
+            echo "${ASCEND_HOME_PATH}"
+            return
+        fi
+        print ${LEVEL_WARNING} "'${ASCEND_HOME_PATH}' specified by ASCEND_HOME_PATH is not a valid CANN installation directory, use the default install path." >&2
+    fi
     if [ "$UID" = "0" ]; then
         echo "/usr/local/Ascend/cann"
     else
@@ -109,8 +116,10 @@ function get_default_install_path() {
 
 # use utils function and constant
 source utils.sh
-install_path=$(get_default_install_path)
 #0, this footnote path;1, path for executing run;2, parents' dir for run package;3, run params
 parse_script_args $*
+if [ -z "${install_path}" ]; then
+    install_path=$(get_default_install_path)
+fi
 check_args
 execute_run
