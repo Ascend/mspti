@@ -240,7 +240,6 @@ static void AddSubModule(PyObject *root, const char *name, PyMethodDef *methods)
     {
         subModule = PyImport_AddModule(moduleName.c_str());
         PyDict_SetItemString(d, name, subModule);
-        Py_XDECREF(subModule);
     }
     // populate module's dict
     d = PyModule_GetDict(subModule);
