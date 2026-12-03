@@ -100,6 +100,10 @@ function execute_run() {
 }
 
 function get_default_install_path() {
+    if [ -n "${ASCEND_HOME_PATH}" ]; then
+        echo "${ASCEND_HOME_PATH}"
+        return
+    fi
     if [ "$UID" = "0" ]; then
         echo "/usr/local/Ascend/cann"
     else
