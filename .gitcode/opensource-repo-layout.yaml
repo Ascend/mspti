@@ -1,0 +1,32 @@
+project: Ascend/mspti
+version: "1.0"
+
+directories:
+  - path: "./.devcontainer/"
+    type: build
+  - path: "./.gitcode/"
+    type: build
+  - path: "./.vscode/"
+    type: build
+  - path: "./pre-commit/"
+    type: build
+  - path: "./docs/"
+    type: docs
+  - path: "./test/"
+    type: test
+  - path: "./scripts/"
+    type: scripts
+  - path: "./csrc/"
+    type: source
+  - path: "./mspti/"
+    type: source
+  - path: "./mspti/csrc/stub/"
+    type: build
+  - path: "./samples/"
+    type: examples
+
+files:
+  - path: "./LICENSE"
+    type: license
+  - path: "./build.py"
+    type: build-manifest
