@@ -35,6 +35,24 @@ class DevProfTaskUtest : public testing::Test
     virtual void TearDown() {}
 };
 
+TEST_F(DevProfTaskUtest, CreateTasksShouldReturnRightProfTaskNumsWhenChipTypeIsV6_2)
+{
+    GlobalMockObject::verify();
+    MOCKER_CPP(&Mspti::Common::ContextManager::GetChipType)
+        .stubs()
+        .will(returnValue(Mspti::Common::PlatformType::CHIP_V6_2_0));
+    MOCKER_CPP(&Mspti::Ascend::Channel::ChannelPoolManager::CheckChannelValid).stubs().will(returnValue(true));
+    constexpr uint32_t deviceId = 0;
+    msptiActivityKind kind = MSPTI_ACTIVITY_KIND_MARKER;
+    auto profTasks = Mspti::Ascend::DevProfTaskFactory::CreateTasks(deviceId, kind);
+    constexpr size_t MARKER_PROF_TASK_NUM = 1;
+    EXPECT_EQ(MARKER_PROF_TASK_NUM, profTasks.size());
+    kind = MSPTI_ACTIVITY_KIND_COMMUNICATION;
+    constexpr size_t COMMUNICATION_PROF_TASK_NUM = 2;
+    profTasks = Mspti::Ascend::DevProfTaskFactory::CreateTasks(deviceId, kind);
+    EXPECT_EQ(COMMUNICATION_PROF_TASK_NUM, profTasks.size());
+}
+
 TEST_F(DevProfTaskUtest, CreateTasksShouldReturnRightProfTaskNumsWhenSetDifferentKind)
 {
     GlobalMockObject::verify();

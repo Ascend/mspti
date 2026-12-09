@@ -108,6 +108,8 @@ SocLogConvert::TransFunc SocLogConvert::GetTransFunc(Common::PlatformType chipTy
             return Trans310BSocLog;
         case Common::PlatformType::CHIP_V6:
             return TransSocLogV6;
+        case Common::PlatformType::CHIP_V6_2_0:
+            return TransSocLogV6;
         default:
             return nullptr;
     }
@@ -122,6 +124,8 @@ size_t SocLogConvert::GetStructSize(Common::PlatformType chipType) const
         case Common::PlatformType::CHIP_310B:
             return sizeof(StarsSocLog);
         case Common::PlatformType::CHIP_V6:
+            return sizeof(StarsSocLogV6);
+        case Common::PlatformType::CHIP_V6_2_0:
             return sizeof(StarsSocLogV6);
         default:
             return INVALID_STRUCT_SIZE;

@@ -59,6 +59,8 @@ TsfwConvert::TransFunc TsfwConvert::GetTransFunc(Common::PlatformType chipType) 
     {
         case Common::PlatformType::CHIP_V6:
             return TransV6Tsfw;
+        case Common::PlatformType::CHIP_V6_2_0:
+            return TransV6Tsfw;
         default:
             return TransBasicTsfw;
     }
@@ -69,6 +71,8 @@ size_t TsfwConvert::GetStructSize(Common::PlatformType chipType) const
     switch (chipType)
     {
         case Common::PlatformType::CHIP_V6:
+            return sizeof(StepTraceV6);
+        case Common::PlatformType::CHIP_V6_2_0:
             return sizeof(StepTraceV6);
         default:
             return sizeof(StepTrace);

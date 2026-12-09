@@ -50,6 +50,7 @@ enum class PlatformType
     CHIP_910B = 5,
     CHIP_310B = 7,
     CHIP_V6 = 15,
+    CHIP_V6_2_0 = 16,
     END_TYPE
 };
 
@@ -90,6 +91,7 @@ class ContextManager final
     msptiTimestampCallbackFunc GetTimestampCallback();
 
     PlatformType GetChipType(uint32_t deviceId);
+    bool IsChipV6(uint32_t deviceId);
     uint64_t GetCorrelationId(uint32_t threadId = 0);
     uint64_t UpdateAndReportCorrelationId();
     uint64_t UpdateAndReportCorrelationId(uint32_t tid);

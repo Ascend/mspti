@@ -518,8 +518,7 @@ msptiResult ActivityManager::UnRegisterLocked(msptiActivityKind kind)
         {
             Ascend::DevTaskManager::GetInstance()->FlushDevProfData(device, kind);
         }
-        if (!localDevices.empty() &&
-            Common::ContextManager::GetInstance()->GetChipType(*localDevices.begin()) == Common::PlatformType::CHIP_V6)
+        if (!localDevices.empty() && Common::ContextManager::GetInstance()->IsChipV6(*localDevices.begin()))
         {
             constexpr uint32_t sleep_ms = 20;
             std::this_thread::sleep_for(std::chrono::milliseconds(sleep_ms));

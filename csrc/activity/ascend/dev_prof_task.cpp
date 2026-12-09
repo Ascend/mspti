@@ -56,6 +56,13 @@ const std::map<Mspti::Common::PlatformType, std::map<msptiActivityKind, std::set
              {MSPTI_ACTIVITY_KIND_KERNEL, {PROF_CHANNEL_STARS_SOC_LOG}},
              {MSPTI_ACTIVITY_KIND_HCCL, {PROF_CHANNEL_TS_FW}},
              {MSPTI_ACTIVITY_KIND_COMMUNICATION, {PROF_CHANNEL_TS_FW, PROF_CHANNEL_STARS_SOC_LOG}},
+         }},
+        {Mspti::Common::PlatformType::CHIP_V6_2_0,
+         {
+             {MSPTI_ACTIVITY_KIND_MARKER, {PROF_CHANNEL_TS_FW}},
+             {MSPTI_ACTIVITY_KIND_KERNEL, {PROF_CHANNEL_STARS_SOC_LOG}},
+             {MSPTI_ACTIVITY_KIND_HCCL, {PROF_CHANNEL_TS_FW}},
+             {MSPTI_ACTIVITY_KIND_COMMUNICATION, {PROF_CHANNEL_TS_FW, PROF_CHANNEL_STARS_SOC_LOG}},
          }}};
 
 std::unique_ptr<DevProfTask> DevProfTaskFactory::CreateDevChannelTask(uint32_t deviceId, AI_DRV_CHANNEL channelId)
@@ -239,7 +246,7 @@ msptiResult DevProfTaskTsFw::StartTask()
         configP.tsBlockdim = TS_PROFILE_COMMAND_TYPE_PROFILING_ENABLE;
         ProfStartParaT profStartPara;
         profStartPara.channelType = PROF_CHANNEL_TYPE_TS;
-        if (Common::ContextManager::GetInstance()->GetChipType(deviceId_) == Common::PlatformType::CHIP_V6)
+        if (Common::ContextManager::GetInstance()->IsChipV6(deviceId_))
         {
             profStartPara.samplePeriod = 0;
         }
@@ -363,7 +370,7 @@ msptiResult DevProfTaskStars::StartTask()
         configP.ffts_thread_task = TS_PROFILE_COMMAND_TYPE_PROFILING_ENABLE;
         ProfStartParaT profStartPara;
         profStartPara.channelType = PROF_CHANNEL_TYPE_TS;
-        if (Common::ContextManager::GetInstance()->GetChipType(deviceId_) == Common::PlatformType::CHIP_V6)
+        if (Common::ContextManager::GetInstance()->IsChipV6(deviceId_))
         {
             profStartPara.samplePeriod = 0;
         }

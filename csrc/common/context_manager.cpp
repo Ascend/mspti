@@ -70,8 +70,10 @@ static PlatformType GetChipTypeImpl(uint32_t deviceId)
 static uint64_t GetDevFreq(uint32_t device)
 {
     constexpr uint64_t DEFAULT_FREQ = 50;
-    static const std::unordered_map<PlatformType, uint64_t> FREQ_MAP = {
-        {PlatformType::CHIP_910B, 50}, {PlatformType::CHIP_310B, 50}, {PlatformType::CHIP_V6, 1000}};
+    static const std::unordered_map<PlatformType, uint64_t> FREQ_MAP = {{PlatformType::CHIP_910B, 50},
+                                                                        {PlatformType::CHIP_310B, 50},
+                                                                        {PlatformType::CHIP_V6, 1000},
+                                                                        {PlatformType::CHIP_V6_2_0, 1000}};
     int64_t freq = 0;
     DrvError ret = HalGetDeviceInfo(device, DRV_MODULE_TYPE_SYSTEM, DRV_INFO_TYPE_DEV_OSC_FREQUE, &freq);
     if (ret != DRV_ERROR_NONE)
@@ -279,6 +281,12 @@ PlatformType ContextManager::GetChipType(uint32_t deviceId)
     return contextInfo.platformType;
 }
 
+bool ContextManager::IsChipV6(uint32_t deviceId)
+{
+    const auto chipType = GetChipType(deviceId);
+    return chipType == PlatformType::CHIP_V6 || chipType == PlatformType::CHIP_V6_2_0;
+}
+
 uint64_t ContextManager::GetCorrelationId(uint32_t threadId)
 {
     uint32_t tid = (threadId > 0 ? threadId : Common::Utils::GetTid());
@@ -413,7 +421,7 @@ bool ContextManager::GetDeviceTimeInfo(uint32_t deviceId, DevTimeInfo &devTimeIn
 
 uint64_t ContextManager::EncodeDstKey(uint16_t deviceId, uint16_t streamId, uint32_t taskId)
 {
-    if (GetInstance()->GetChipType(deviceId) == PlatformType::CHIP_V6)
+    if (GetInstance()->IsChipV6(deviceId))
     {
         streamId = 0;
     }

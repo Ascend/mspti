@@ -17,6 +17,7 @@
  */
 
 #include <atomic>
+#include <cstdlib>
 #include <thread>
 #include <vector>
 
@@ -30,6 +31,7 @@
 namespace
 {
 using namespace Mspti::Common;
+
 // Restores the process-wide shutdown flag so a test cannot leak state into later cases.
 class ScopedShutdownFlag
 {
@@ -158,7 +160,41 @@ TEST_F(ContextManagerUtest, GetChipType)
     PlatformType chipType = contextManager->GetChipType(deviceId);
 
     EXPECT_TRUE(chipType == PlatformType::CHIP_910B || chipType == PlatformType::CHIP_310B ||
-                chipType == PlatformType::CHIP_V6 || chipType == PlatformType::END_TYPE);
+                chipType == PlatformType::CHIP_V6 || chipType == PlatformType::CHIP_V6_2_0 ||
+                chipType == PlatformType::END_TYPE);
+}
+
+TEST_F(ContextManagerUtest, DriverVersion16SelectsV6AndUsesFallbackFrequency)
+{
+    // Re-exec this case with a fresh singleton so the per-device chip cache is isolated.
+    ::testing::GTEST_FLAG(death_test_style) = "threadsafe";
+    const auto verifyDevice = [this]
+    {
+        constexpr uint32_t deviceId = 0;
+        auto deviceInfo = +[](uint32_t, int32_t, int32_t infoType, int64_t* value) -> DrvError
+        {
+            if (infoType == DRV_INFO_TYPE_VERSION)
+            {
+                *value = 16 << 8;
+                return DRV_ERROR_NONE;
+            }
+            return DRV_ERROR_NOT_SUPPORT;
+        };
+        MOCKER_CPP(HalGetDeviceInfo).stubs().will(invoke(deviceInfo));
+
+        EXPECT_EQ(PlatformType::CHIP_V6_2_0, contextManager->GetChipType(deviceId));
+        EXPECT_TRUE(contextManager->IsChipV6(deviceId));
+        contextManager->InitDeviceTimeInfo(deviceId);
+        DevTimeInfo timing{};
+        ASSERT_TRUE(contextManager->GetDeviceTimeInfo(deviceId, timing));
+        EXPECT_EQ(1000ULL, timing.freq);
+    };
+    ASSERT_EXIT(
+        {
+            verifyDevice();
+            std::_Exit(HasFailure() ? EXIT_FAILURE : EXIT_SUCCESS);
+        },
+        ::testing::ExitedWithCode(EXIT_SUCCESS), "");
 }
 
 TEST_F(ContextManagerUtest, GetChipTypeSupportsConcurrentInitializationForDifferentDevices)
@@ -383,6 +419,19 @@ TEST_F(ContextManagerUtest, EncodeDstKeyWithNonZeroStreamPreservesValueOnNonV6Ch
     EXPECT_EQ(key, expected);
 }
 
+TEST_F(ContextManagerUtest, EncodeDstKeyClearsStreamIdOnChipV6_2)
+{
+    MOCKER_CPP(&ContextManager::GetChipType).stubs().will(returnValue(PlatformType::CHIP_V6_2_0));
+
+    const uint16_t deviceId = 0xABCD;
+    const uint16_t streamId = 0x1234;
+    const uint32_t taskId = 0x56789ABC;
+    uint64_t key = ContextManager::EncodeDstKey(deviceId, streamId, taskId);
+
+    uint64_t expected = (static_cast<uint64_t>(deviceId) << 48) | static_cast<uint64_t>(taskId);
+    EXPECT_EQ(key, expected);
+}
+
 TEST_F(ContextManagerUtest, EncodeDstKeyClearsStreamIdOnChipV6)
 {
     MOCKER_CPP(&ContextManager::GetChipType).stubs().will(returnValue(PlatformType::CHIP_V6));
@@ -404,6 +453,15 @@ TEST_F(ContextManagerUtest, EncodeDstKeyWithMaxValuesPreservesStreamOnNonV6Chip)
     EXPECT_EQ(key, UINT64_MAX);
 }
 
+TEST_F(ContextManagerUtest, EncodeDstKeyOnChipV6_2WithMaxValuesProducesZeroStreamBits)
+{
+    MOCKER_CPP(&ContextManager::GetChipType).stubs().will(returnValue(PlatformType::CHIP_V6_2_0));
+
+    uint64_t key = ContextManager::EncodeDstKey(UINT16_MAX, UINT16_MAX, UINT32_MAX);
+    uint64_t expected = (static_cast<uint64_t>(UINT16_MAX) << 48) | UINT32_MAX;
+    EXPECT_EQ(key, expected);
+}
+
 TEST_F(ContextManagerUtest, EncodeDstKeyOnChipV6WithMaxValuesProducesZeroStreamBits)
 {
     MOCKER_CPP(&ContextManager::GetChipType).stubs().will(returnValue(PlatformType::CHIP_V6));
@@ -411,6 +469,20 @@ TEST_F(ContextManagerUtest, EncodeDstKeyOnChipV6WithMaxValuesProducesZeroStreamB
     uint64_t key = ContextManager::EncodeDstKey(UINT16_MAX, UINT16_MAX, UINT32_MAX);
     uint64_t expected = (static_cast<uint64_t>(UINT16_MAX) << 48) | UINT32_MAX;
     EXPECT_EQ(key, expected);
+}
+
+TEST_F(ContextManagerUtest, EncodeDstKeyOnChipV6_2DifferentStreamIdsProduceSameKey)
+{
+    MOCKER_CPP(&ContextManager::GetChipType).stubs().will(returnValue(PlatformType::CHIP_V6_2_0));
+
+    const uint16_t deviceId = 1;
+    const uint32_t taskId = 42;
+    uint64_t keyA = ContextManager::EncodeDstKey(deviceId, 0, taskId);
+    uint64_t keyB = ContextManager::EncodeDstKey(deviceId, 0xFF, taskId);
+    uint64_t keyC = ContextManager::EncodeDstKey(deviceId, UINT16_MAX, taskId);
+
+    EXPECT_EQ(keyA, keyB);
+    EXPECT_EQ(keyB, keyC);
 }
 
 TEST_F(ContextManagerUtest, EncodeDstKeyOnChipV6DifferentStreamIdsProduceSameKey)
@@ -469,6 +541,32 @@ TEST_F(ContextManagerUtest, EncodeThenDecodeDstKeyRoundTripPreservesFieldsOnNonV
         auto decodedRes = ContextManager::DecodeDstKey(key);
         EXPECT_EQ(std::get<0>(decodedRes), c.deviceId);
         EXPECT_EQ(std::get<1>(decodedRes), c.streamId);
+        EXPECT_EQ(std::get<2>(decodedRes), c.taskId);
+    }
+}
+
+TEST_F(ContextManagerUtest, EncodeThenDecodeDstKeyRoundTripClearsStreamIdOnChipV6_2)
+{
+    MOCKER_CPP(&ContextManager::GetChipType).stubs().will(returnValue(PlatformType::CHIP_V6_2_0));
+
+    struct TestCase
+    {
+        uint16_t deviceId;
+        uint16_t streamId;
+        uint32_t taskId;
+    };
+    const TestCase cases[] = {
+        {1, 2, 3},
+        {0xABCD, 0xFFFF, 0x56789ABC},
+        {UINT16_MAX, UINT16_MAX, UINT32_MAX},
+        {0x1234, 0x5678, 0x9ABCDEF0},
+    };
+    for (const auto& c : cases)
+    {
+        uint64_t key = ContextManager::EncodeDstKey(c.deviceId, c.streamId, c.taskId);
+        auto decodedRes = ContextManager::DecodeDstKey(key);
+        EXPECT_EQ(std::get<0>(decodedRes), c.deviceId);
+        EXPECT_EQ(std::get<1>(decodedRes), 0);
         EXPECT_EQ(std::get<2>(decodedRes), c.taskId);
     }
 }

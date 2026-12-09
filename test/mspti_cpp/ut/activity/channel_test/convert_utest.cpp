@@ -20,6 +20,7 @@
 
 #include "csrc/activity/ascend/channel/channel_data.h"
 #include "csrc/activity/ascend/channel/soclog_convert.h"
+#include "csrc/activity/ascend/channel/tsfw_convert.h"
 #include "csrc/activity/ascend/entity/soclog.h"
 #include "csrc/common/context_manager.h"
 #include "csrc/common/inject/inject_base.h"
@@ -165,6 +166,37 @@ class ConvertUtest : public testing::Test
     virtual void TearDown() {}
 };
 
+TEST_F(ConvertUtest, ParseTsfwV6_2Success)
+{
+    GlobalMockObject::verify();
+    MOCKER_CPP(&Mspti::Common::ContextManager::GetChipType)
+        .stubs()
+        .will(returnValue(Mspti::Common::PlatformType::CHIP_V6_2_0));
+    size_t pos = 0;
+    StepTraceV6 stepTracesV6[] = {
+        {{1, 0, 64}, {}, 1111111111111ULL, 100, 200, 11, 22, 33},
+        {{1, 0, 64}, {}, 2222222222222ULL, 400, 500, 44, 55, 0x10042},
+    };
+    std::vector<uint64_t> expectTimeStamp{1111111111111ULL, 2222222222222ULL};
+    std::vector<uint64_t> expectIndexId{100, 400};
+    std::vector<uint64_t> expectModelId{200, 500};
+    std::vector<uint16_t> expectTagId{11, 44};
+    std::vector<uint16_t> expectStreamId{22, 55};
+    std::vector<uint32_t> expectTaskId{33, 0x10042};
+    std::vector<StepTraceBasic> stepTraces = Convert::TsfwConvert::GetInstance().TransData(
+        reinterpret_cast<char*>(stepTracesV6), sizeof(stepTracesV6), 1, pos);
+    ASSERT_EQ(expectTimeStamp.size(), stepTraces.size());
+    for (size_t i = 0; i < expectTimeStamp.size(); i++)
+    {
+        EXPECT_EQ(expectTimeStamp[i], stepTraces[i].timestamp);
+        EXPECT_EQ(expectIndexId[i], stepTraces[i].indexId);
+        EXPECT_EQ(expectModelId[i], stepTraces[i].modelId);
+        EXPECT_EQ(expectTagId[i], stepTraces[i].tagId);
+        EXPECT_EQ(expectStreamId[i], stepTraces[i].streamId);
+        EXPECT_EQ(expectTaskId[i], stepTraces[i].taskId);
+    }
+}
+
 TEST_F(ConvertUtest, ParseStarsSocLogSuccess)
 {
     size_t pos = 0;
@@ -192,6 +224,25 @@ TEST_F(ConvertUtest, ParseFFTSLogSuccess)
         EXPECT_EQ(expectType[i], halLogs[i].ffts.funcType);
         EXPECT_EQ(expectTimeStamp[i], halLogs[i].ffts.timestamp);
         EXPECT_EQ(expectSubTaskId[i], halLogs[i].ffts.subTaskId);
+    }
+}
+
+TEST_F(ConvertUtest, ParseStarsSocLogV6_2Success)
+{
+    GlobalMockObject::verify();
+    MOCKER_CPP(&Mspti::Common::ContextManager::GetChipType)
+        .stubs()
+        .will(returnValue(Mspti::Common::PlatformType::CHIP_V6_2_0));
+    size_t pos = 0;
+    std::vector<uint64_t> expectType{STARS_FUNC_TYPE_BEGIN, STARS_FUNC_TYPE_BEGIN, STARS_FUNC_TYPE_END};
+    std::vector<uint64_t> expectTimeStamp{1000000000000ULL, 5555555555555ULL, 0xFFFFFFFFFFFFFFFFULL};
+    std::vector<HalLogData> halLogs =
+        Convert::SocLogConvert::GetInstance().TransData(reinterpret_cast<char*>(socLogsV6), sizeof(socLogsV6), 1, pos);
+    ASSERT_EQ(expectType.size(), halLogs.size());
+    for (size_t i = 0; i < expectType.size(); i++)
+    {
+        EXPECT_EQ(expectType[i], halLogs[i].acsq.funcType);
+        EXPECT_EQ(expectTimeStamp[i], halLogs[i].acsq.timestamp);
     }
 }
 

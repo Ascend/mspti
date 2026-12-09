@@ -87,7 +87,7 @@ uint16_t StarsCommon::GetTaskId(uint16_t streamId, uint16_t taskId)
 
 uint32_t StarsCommon::GetHostTaskId(uint16_t streamId, uint32_t taskInfo, uint32_t deviceId)
 {
-    if (Common::ContextManager::GetInstance()->GetChipType(deviceId) == Common::PlatformType::CHIP_V6)
+    if (Common::ContextManager::GetInstance()->IsChipV6(deviceId))
     {
         // v6唯一id
         return taskInfo;
