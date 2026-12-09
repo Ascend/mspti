@@ -30,8 +30,12 @@ namespace Mspti
 namespace Parser
 {
 using namespace Mspti::Activity;
-HcclInnerMark::HcclInnerMark(aclrtStream stream, HcclComm comm, std::shared_ptr<HcclOpDesc> opDesc)
+HcclInnerMark::HcclInnerMark(aclrtStream stream, HcclComm comm, std::shared_ptr<HcclOpDesc> opDesc) : stream_(stream)
 {
+    if (UNLIKELY(stream_ == nullptr))
+    {
+        return;
+    }
     // HcclGetCommName has no size parameter. Allocate its documented maximum on
     // the heap and keep one extra byte for a terminator so a malformed response
     // cannot cause an unbounded read when the name is copied.
@@ -46,11 +50,21 @@ HcclInnerMark::HcclInnerMark(aclrtStream stream, HcclComm comm, std::shared_ptr<
     {
         MSPTI_LOGW("HcclGetCommName failed, ret: %d.", ret);
     }
-    Mspti::Parser::MstxParser::GetInstance()->InnerDeviceStartA(stream, markId);
+    // Register both caches before emitting the START trace, otherwise the START
+    // event may be consumed before the op is cached and the activity keeps start == 0.
+    markId = Mspti::Parser::MstxParser::GetInstance()->AllocInnerMarkId(stream);
     Mspti::Parser::HcclReporter::GetInstance()->RecordHcclOp(markId, opDesc);
+    Mspti::Parser::MstxParser::GetInstance()->StartInnerDeviceTrace(stream, markId);
 };
 
-HcclInnerMark::~HcclInnerMark() { Mspti::Parser::MstxParser::GetInstance()->InnerDeviceEndA(markId); }
+HcclInnerMark::~HcclInnerMark()
+{
+    if (UNLIKELY(stream_ == nullptr))
+    {
+        return;
+    }
+    Mspti::Parser::MstxParser::GetInstance()->InnerDeviceEndA(markId);
+}
 
 std::unique_ptr<InnerMark> HcclMarkFactory::createMarker(aclrtStream stream, HcclComm comm,
                                                          std::shared_ptr<HcclOpDesc> opDesc)

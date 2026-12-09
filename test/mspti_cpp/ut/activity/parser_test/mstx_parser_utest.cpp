@@ -199,11 +199,11 @@ TEST_F(MstxParserUtest, MstxRangeApisShouldRetErrorWhenRangeMarkFail)
 {
     std::shared_ptr<std::string> nullPtr{nullptr};
     MOCKER_CPP(Mspti::Common::ProfTrace).stubs().will(returnValue(static_cast<AclError>(MSPTI_ERROR_INNER)));
-    uint64_t markId = 0;
     AclrtStream stream = (void*)0x1234567;
     auto instance = Mspti::Parser::MstxParser::GetInstance();
-    EXPECT_EQ(MSPTI_ERROR_INNER, instance->InnerDeviceStartA(stream, markId));
+    uint64_t markId = instance->AllocInnerMarkId(stream);
     EXPECT_EQ(1UL, markId);
+    EXPECT_EQ(MSPTI_ERROR_INNER, instance->StartInnerDeviceTrace(stream, markId));
     EXPECT_EQ(MSPTI_SUCCESS, instance->InnerDeviceEndA(markId));
 }
 
@@ -214,10 +214,10 @@ TEST_F(MstxParserUtest, MstxRangeEndShouldRetErrorWhenProfTraceForRangeEndRunsFa
         .will(returnValue(static_cast<AclError>(MSPTI_SUCCESS)))
         .then(returnValue(static_cast<AclError>(MSPTI_ERROR_INNER)));
     std::shared_ptr<std::string> nullPtr{nullptr};
-    uint64_t markId = 0;
     AclrtStream stream = (void*)0x1234567;
     auto instance = Mspti::Parser::MstxParser::GetInstance();
-    EXPECT_EQ(MSPTI_SUCCESS, instance->InnerDeviceStartA(stream, markId));
+    uint64_t markId = instance->AllocInnerMarkId(stream);
+    EXPECT_EQ(MSPTI_SUCCESS, instance->StartInnerDeviceTrace(stream, markId));
     EXPECT_EQ(MSPTI_ERROR_INNER, instance->InnerDeviceEndA(markId));
 }
 
@@ -270,5 +270,29 @@ TEST_F(MstxParserUtest, ReportMarkDataToActivityWillRecordDataWhenInputValidStep
     EXPECT_EQ(MSPTI_ACTIVITY_SOURCE_KIND_DEVICE, g_mstxRecords[2].sourceKind);
     EXPECT_EQ(2, g_mstxRecords[2].id);
     EXPECT_EQ(MSPTI_ACTIVITY_FLAG_MARKER_END_WITH_DEVICE, g_mstxRecords[2].flag);
+}
+
+TEST_F(MstxParserUtest, InnerMarkIdShouldBeReleasedAfterEndMarkerConsumed)
+{
+    constexpr uint64_t markId = 7001;
+    StepTraceBasic rangeStartStepTrace = {
+        .timestamp = 100,
+        .indexId = markId,
+        .modelId = static_cast<uint64_t>(MSPTI_ACTIVITY_FLAG_MARKER_START_WITH_DEVICE),
+        .tagId = 11,
+        .streamId = 1,
+        .taskId = 1};
+    StepTraceBasic rangeEndStepTrace = {.timestamp = 200,
+                                        .indexId = markId,
+                                        .modelId = static_cast<uint64_t>(MSPTI_ACTIVITY_FLAG_MARKER_END_WITH_DEVICE),
+                                        .tagId = 11,
+                                        .streamId = 1,
+                                        .taskId = 1};
+    auto instance = Mspti::Parser::MstxParser::GetInstance();
+    instance->innerMarkIds[markId] = reinterpret_cast<AclrtStream>(0x1);
+    instance->ReportMarkDataToActivity(0, &rangeStartStepTrace);
+    EXPECT_TRUE(instance->IsInnerMarker(markId));
+    instance->ReportMarkDataToActivity(0, &rangeEndStepTrace);
+    EXPECT_FALSE(instance->IsInnerMarker(markId));
 }
 }  // namespace

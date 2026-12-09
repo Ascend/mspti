@@ -227,6 +227,12 @@ void MstxParser::ReportMarkDataToActivity(uint32_t deviceId, const StepTraceBasi
     {
         // 上报的hccl的计算里面
         HcclReporter::GetInstance()->RecordHcclMarker(&mark);
+        if (mark.flag == MSPTI_ACTIVITY_FLAG_MARKER_END_WITH_DEVICE)
+        {
+            // The END marker has been consumed; release the inner mark id.
+            std::lock_guard<std::mutex> lock(innerMarkerMutex_);
+            innerMarkIds.erase(mark.id);
+        }
         return;
     }
     Mspti::Activity::ActivityManager::GetInstance()->Record(Common::ReinterpretConvert<msptiActivity*>(&mark),
@@ -239,19 +245,27 @@ bool MstxParser::IsInnerMarker(uint64_t markId)
     return innerMarkIds.count(markId);
 }
 
-msptiResult MstxParser::InnerDeviceStartA(AclrtStream stream, uint64_t& markId)
+uint64_t MstxParser::AllocInnerMarkId(AclrtStream stream)
 {
-    markId = ++gMarkId_;
-    if (stream != nullptr &&
-        Common::ProfTrace(markId, static_cast<uint64_t>(MSPTI_ACTIVITY_FLAG_MARKER_START_WITH_DEVICE), MARK_TAG_ID,
+    uint64_t markId = ++gMarkId_;
+    std::lock_guard<std::mutex> lock(innerMarkerMutex_);
+    innerMarkIds.insert({markId, stream});
+    return markId;
+}
+
+msptiResult MstxParser::StartInnerDeviceTrace(AclrtStream stream, uint64_t markId)
+{
+    if (stream == nullptr)
+    {
+        return MSPTI_SUCCESS;
+    }
+    if (Common::ProfTrace(markId, static_cast<uint64_t>(MSPTI_ACTIVITY_FLAG_MARKER_START_WITH_DEVICE), MARK_TAG_ID,
                           stream) != MSPTI_SUCCESS)
     {
         MSPTI_LOGE("Failed to run range startA func.");
-        return MSPTI_ERROR_INNER;
-    }
-    {
         std::lock_guard<std::mutex> lock(innerMarkerMutex_);
-        innerMarkIds.insert({markId, stream});
+        innerMarkIds.erase(markId);
+        return MSPTI_ERROR_INNER;
     }
     return MSPTI_SUCCESS;
 }

@@ -13,36 +13,46 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
  * -------------------------------------------------------------------------
-*/
+ */
 #ifndef MSPTI_PROJECT_HCCL_RANGE_MARK_H
 #define MSPTI_PROJECT_HCCL_RANGE_MARK_H
 
 #include <memory>
+
 #include "csrc/activity/ascend/entity/hccl_op_desc.h"
 #include "csrc/activity/ascend/parser/parser_manager.h"
 
-namespace Mspti {
-namespace Parser {
-class InnerMark {
-public:
+namespace Mspti
+{
+namespace Parser
+{
+class InnerMark
+{
+   public:
     InnerMark() = default;
     virtual ~InnerMark() = default;
-protected:
+
+   protected:
     uint64_t markId{0};
 };
 
-class HcclInnerMark : public InnerMark {
-public:
+class HcclInnerMark : public InnerMark
+{
+   public:
     HcclInnerMark(aclrtStream stream, HcclComm comm, std::shared_ptr<HcclOpDesc> opDesc);
     ~HcclInnerMark() override;
+
+   private:
+    aclrtStream stream_{nullptr};
 };
 
-class HcclMarkFactory {
-public:
+class HcclMarkFactory
+{
+   public:
     static std::unique_ptr<InnerMark> createMarker(aclrtStream stream, HcclComm comm,
                                                    std::shared_ptr<HcclOpDesc> opDesc);
 };
-}
-}
+}  // namespace Parser
+}  // namespace Mspti
 
-#endif // MSPTI_PROJECT_HCCL_RANGE_MARK_H
+#endif  // MSPTI_PROJECT_HCCL_RANGE_MARK_H

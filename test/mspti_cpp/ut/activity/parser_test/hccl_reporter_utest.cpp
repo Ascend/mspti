@@ -104,6 +104,25 @@ TEST_F(HcclReporterUtest, ShouldRetSuccessWhenRecordHcclOp)
     EXPECT_EQ(MSPTI_SUCCESS, instance->RecordHcclOp(markId, hcclOpDesc));
 }
 
+TEST_F(HcclReporterUtest, ShouldDropActivityWhenEndMarkerArrivesWithoutStart)
+{
+    uint32_t markId = 42;
+    uint64_t endTime = 200;
+    auto instance = Mspti::Parser::HcclReporter::GetInstance();
+    std::shared_ptr<HcclOpDesc> hcclOpDesc = std::make_shared<HcclOpDesc>();
+    hcclOpDesc->opName = "HcclAllReduce";
+    EXPECT_EQ(MSPTI_SUCCESS, instance->RecordHcclOp(markId, hcclOpDesc));
+
+    msptiActivityMarker endMarkActivity{};
+    endMarkActivity.timestamp = endTime;
+    endMarkActivity.objectId.ds.deviceId = 1;
+    endMarkActivity.objectId.ds.streamId = 1;
+    endMarkActivity.flag = MSPTI_ACTIVITY_FLAG_MARKER_END_WITH_DEVICE;
+    endMarkActivity.id = markId;
+    // START marker missing: the activity must be dropped instead of reported.
+    EXPECT_EQ(MSPTI_ERROR_INNER, instance->RecordHcclMarker(&endMarkActivity));
+}
+
 TEST_F(HcclReporterUtest, ShouldRetSuccessWhenReportHcclActivity)
 {
     uint64_t startTime = 100;

@@ -120,6 +120,15 @@ msptiResult HcclReporter::ReportHcclData(const msptiActivityMarker* markActivity
         return MSPTI_ERROR_INNER;
     }
     it->second->end = markActivity->timestamp;
+    // Drop the activity if the START marker never matched (start still 0).
+    if (it->second->start == 0)
+    {
+        MSPTI_LOGW_EVERY_N_TOTAL(Common::LOG_EVERY_N_FAILURE, startMarkMissCount_,
+                                 "Hccl start mark missed, drop activity, id: %" PRIu64 ", total: %" PRIu64,
+                                 markActivity->id);
+        markId2HcclOp_.erase(it);
+        return MSPTI_ERROR_INNER;
+    }
     HcclCalculator::CalculateBandWidth(it->second.get());
     ReportHcclActivity(it->second);
     markId2HcclOp_.erase(it);
