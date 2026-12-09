@@ -53,7 +53,11 @@ class MstxParser
 
     bool IsInnerMarker(uint64_t markId);
 
-    msptiResult InnerDeviceStartA(AclrtStream stream, uint64_t &markId);
+    // Allocate and register an inner mark id without tracing the device.
+    uint64_t AllocInnerMarkId(AclrtStream stream);
+
+    // Emit the device START trace; unregister the id on failure.
+    msptiResult StartInnerDeviceTrace(AclrtStream stream, uint64_t markId);
 
     msptiResult InnerDeviceEndA(uint64_t rangeId);
 
