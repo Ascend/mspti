@@ -4,10 +4,6 @@
 
 msPTI（MindStudio Profiler Tools Interface）是华为昇腾 MindStudio 提供的一套性能剖析 API 集合。您可以使用 msPTI 构建面向 NPU 应用的性能分析工具，应用于推理和训练场景。
 
-> 建议按照 **安装工具 → 配置环境 → 运行样例** 的顺序完成快速体验。
-
----
-
 ## 2. 环境准备
 
 ### 2.1 硬件环境
@@ -21,13 +17,7 @@ msPTI（MindStudio Profiler Tools Interface）是华为昇腾 MindStudio 提供�
 - **Python 环境**：若使用 msPTI Python API，请确保 Python 3.10+ 环境已配置。
 - **PyTorch + torch_npu**（可选）：Python Monitor 样例依赖 PyTorch 框架和 TorchNPU（[安装指南](https://www.hiascend.com/zh/developer/software/ai-frameworks/pytorch/download)）。
 
-### 2.3 约束说明
-
-msPTI 不可与其他性能数据采集工具同时使用，否则会导致采集的数据丢失。
-
----
-
-## 3. 工具安装
+### 2.3 工具安装
 
 msPTI 已集成于 CANN 中，若已安装 CANN 且无需升级此工具，可直接跳过本步骤。
 
@@ -41,21 +31,13 @@ pip show mspti
 
 若输出版本信息且无报错，则表示安装成功。
 
----
+### 2.4 约束说明
 
-## 4. 快速运行样例
+msPTI 不可与其他性能数据采集工具同时使用，否则会导致采集的数据丢失。
 
-### 4.1 配置 CANN 环境变量
+## 3. 快速运行基础样例
 
-```bash
-source ${install_path}/set_env.sh
-```
-
-其中 `${install_path}` 为 CANN 安装路径，例如 `/usr/local/Ascend/cann`。
-
-### 4.2 运行基础样例
-
-进入 Activity API 基础样例目录并执行：
+进入 Activity API 基础样例目录并执行（样例通过 CMake 编译运行，请先确保环境已安装 cmake、make 与 g++）：
 
 ```bash
 cd ${install_path}/tools/mspti/samples/mspti_activity
@@ -82,5 +64,3 @@ result[7] is: 10.600000
 [MEMCPY] copyKind: HTOD, bytes: 32, ...
 ...
 ```
-
----

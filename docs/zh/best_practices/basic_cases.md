@@ -392,7 +392,7 @@ kernel_mon.start(on_kernel)
 comm_mon.start(on_comm)
 
 # 分布式训练
-dist.init_process_group(backend='hccl', ...)
+dist.init_process_group(backend='hccl')
 device = int(os.getenv('LOCAL_RANK'))
 torch.npu.set_device(device)
 
@@ -413,8 +413,8 @@ consumer_thread.join()
 **分析要点**：
 
 - **计算/通信比例**：若通信占比超过 30%，考虑算子融合或梯度累积。
-- **通信带宽**：结合 HcclData 的 `bandwidth` 字段判断是否达到硬件上限。
-- **通信算子类型**：通过 CommunicationData 的 `alg_type` 字段确认使用的通信算法（如 `Ring`、`Tree` 等）。
+- **通信带宽**：结合 CommunicationData  的 `count` 、 `data_type` 与耗时（end - start）计算带宽判断是否达到硬件上限。
+- **通信算子类型**：通过 CommunicationData 的 `alg_type` 字段确认使用的通信算法（如 `Ring`、`MESH` 等）。
 
 ### 案例三：自定义算子打点分析
 
@@ -540,9 +540,9 @@ msptiActivityEnable(MSPTI_ACTIVITY_KIND_MARKER);
 msptiActivityDisableMarkerDomain("backward");
 
 // 前向传播打点（会被采集）
-mstxDomainRangeStartA(domainForward, "conv1", stream);
+auto forwardId = mstxDomainRangeStartA(domainForward, "conv1", stream);
 // ... 前向计算 ...
-mstxDomainRangeEnd(domainForward, id1);
+mstxDomainRangeEnd(domainForward, forwardId);
 
 // 开启反向域，关闭前向域
 msptiActivityEnableMarkerDomain("backward");
