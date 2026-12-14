@@ -171,27 +171,36 @@ Activity Buffer 是 msPTI 用于缓存 Activity Record 数据的内存缓冲区�
 
 使用 `msptiActivityEnableMarkerDomain` / `msptiActivityDisableMarkerDomain`（C API）或 `MstxMonitor.enable_domain` / `MstxMonitor.disable_domain`（Python API）按域动态启停打点采集，以控制采集范围和性能开销。
 
+### Q21：目前 Marker 打点有哪些方式？会不会带来额外的性能开销？
+
+目前主要有两种打点方式：
+
+1. 使用 CANN 包提供的 msTX 接口，用法请参见《[MindStudio Tools Extension Library（工具扩展接口库，msTX）](https://gitcode.com/Ascend/mstx)》.
+2. 使用 TorchNPU 中 msTX 模块提供的接口，用法请参见《[torch_npu.npu.mstx.mark](https://www.hiascend.com/document/detail/zh/Pytorch/latest/apiref/customapi/docs/zh/custom_APIs/torch_npu-npu/torch_npu-npu-mstx-mark.md)》。
+
+Marker 打点会带来额外开销，开销大小和打点数量有关。因此，建议只在模型执行的关键位置打点，数量不要过多，以免引入过多开销、影响性能。
+
 ---
 
 ## 五、常见错误与排障
 
-### Q21: `pip show mspti` 提示命令不存在？
+### Q22: `pip show mspti` 提示命令不存在？
 
 请确认当前终端使用的是安装 msPTI 的 Python 环境。可通过 `which python` 确认 Python 路径，并切换到正确的虚拟环境。
 
-### Q22: 样例运行报错，提示找不到 `set_env.sh`？
+### Q23: 样例运行报错，提示找不到 `set_env.sh`？
 
 请确认 `${install_path}` 替换为 CANN 实际安装路径，例如 `/usr/local/Ascend/cann`。若不确定安装路径，可通过 `find / -name "set_env.sh" 2>/dev/null` 查找。
 
-### Q23: `ms_install.py` 下载失败或 SSL 证书错误？
+### Q24: `ms_install.py` 下载失败或 SSL 证书错误？
 
 参见 [FAQ](https://www.hiascend.com/developer/blog/details/02176213671719317003)。若环境不允许联网，请先在可联网的设备下载该脚本后拷贝到目标设备。
 
-### Q24: 编译源码时提示 CMake 版本过低？
+### Q25: 编译源码时提示 CMake 版本过低？
 
 msPTI 要求 CMake 3.14 及以上版本。请升级 CMake 后重试。
 
-### Q25: 运行样例时采集不到数据或数据不完整？
+### Q26: 运行样例时采集不到数据或数据不完整？
 
 1. 确认 msPTI 是否已正确安装：`pip show mspti`
 2. 确认 CANN 环境变量已正确配置：`source ${install_path}/set_env.sh`
