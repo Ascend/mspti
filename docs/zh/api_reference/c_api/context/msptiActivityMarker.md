@@ -2,6 +2,10 @@
 
 msptiActivityMarker为Activity Record类型[MSPTI\_ACTIVITY\_KIND\_MARKER](msptiActivityKind.md)对应的结构体，定义如下：
 
+> [!NOTE]
+>
+> Marker 打点会带来额外开销，开销大小和打点数量有关。因此，建议只在模型执行的关键位置打点，数量不要过多，以免引入过多开销、影响性能。
+
 ```cpp
 typedef struct PACKED_ALIGNMENT {
     msptiActivityKind kind;   // Activity Record类型MSPTI_ACTIVITY_KIND_MARKER

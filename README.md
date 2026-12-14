@@ -55,6 +55,10 @@ msPTI 主要提供以下能力：
 
 通过典型问题场景帮助用户理解并掌握工具使用，请参见《[msPTI 典型案例](docs/zh/best_practices/basic_cases.md)》。
 
+## ❓ FAQ
+
+常见问题及解决方案，请参见《[msPTI FAQ](./docs/zh/support/faq.md)》。
+
 ## 📚 API 参考
 
 包含 C API 接口和 Python API 接口两种类型，请参见 《[C API 参考](./docs/zh/api_reference/c_api/README.md)》和《[Python API 参考](./docs/zh/api_reference/python_api/README.md)》。
