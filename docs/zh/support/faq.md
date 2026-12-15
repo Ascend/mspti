@@ -175,8 +175,8 @@ Activity Buffer 是 msPTI 用于缓存 Activity Record 数据的内存缓冲区�
 
 目前主要有两种打点方式：
 
-1. 使用 CANN 包提供的 msTX 接口，用法请参见《[MindStudio Tools Extension Library（工具扩展接口库，msTX）](https://gitcode.com/Ascend/mstx)》.
-2. 使用 TorchNPU 中 msTX 模块提供的接口，用法请参见《[torch_npu.npu.mstx.mark](https://www.hiascend.com/document/detail/zh/Pytorch/latest/apiref/customapi/docs/zh/custom_APIs/torch_npu-npu/torch_npu-npu-mstx-mark.md)》。
+1. 使用 CANN 包提供的 msTX 接口，用法请参见《[MindStudio Tools Extension Library接口文档](https://gitcode.com/Ascend/mstx/blob/master/docs/zh/api_reference/README.md)》.
+2. 使用 TorchNPU 中 msTX 模块提供的接口，用法请参见《[torch_npu.npu.mstx.mark](https://gitcode.com/Ascend/op-plugin/blob/master/docs/zh/custom_APIs/torch_npu-npu/torch_npu-npu-mstx-mark.md)》。
 
 Marker 打点会带来额外开销，开销大小和打点数量有关。因此，建议只在模型执行的关键位置打点，数量不要过多，以免引入过多开销、影响性能。
 
