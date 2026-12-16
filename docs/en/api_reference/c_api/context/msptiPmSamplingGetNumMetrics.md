@@ -44,9 +44,12 @@ msptiResult msptiPmSamplingGetNumMetrics(msptiPmSamplingGetNumMetricsParams *par
 |params|Input|Pointer of the **msptiPmSamplingGetNumMetricsParams** type.|
 |params.structSize|Input|Structure size, set to **sizeof(msptiPmSamplingGetNumMetricsParams)**.|
 |params.pPriv|Input|Private pointer, which is passed through by msPTI as is. Set it to **NULL**.|
-|params.deviceId|Input|Target device ID.|
+|params.deviceId|Input|Target device ID. Currently unused; the total number of configurable metrics is device-independent.|
 |params.pNumMetrics|Output|Total number of metrics that can be configured.|
 
 ## Returns<a name="section16621124213476"></a>
 
-`MSPTI_SUCCESS` indicates that the operation is successful. `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is a null pointer or a field is invalid, indicating that the operation fails.
+- Returns `MSPTI_SUCCESS` if the operation succeeds.
+- Returns `MSPTI_ERROR_INVALID_PARAMETER` if `params` is `NULL` or a field is invalid.
+- Returns `MSPTI_ERROR_PARAMETER_SIZE_NOT_SUFFICIENT` if `params.structSize` does not cover all fields of the current version.
+- Returns `MSPTI_ERROR_INNER` if an internal error occurs.

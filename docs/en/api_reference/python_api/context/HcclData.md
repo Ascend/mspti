@@ -2,6 +2,10 @@
 
 HcclData is the structure invoked by [HcclMonitor.start](HcclMonitor-start.md). The definition is as follows:
 
+> [!WARNING]
+>
+> `MSPTI_ACTIVITY_KIND_HCCL` is deprecated. `HcclData` and `HcclMonitor` are retained only for compatibility with earlier versions. For new code, use `CommunicationMonitor` and the corresponding data class [CommunicationData](CommunicationData.md).
+
 ```python
 class HcclData:
     self.kind # Activity Record type MSPTI_ACTIVITY_KIND_HCCL

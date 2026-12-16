@@ -4,30 +4,20 @@
 
 MindStudio Profiler Tools Interface (msPTI) is a set of performance profiling APIs provided by Huawei Ascend MindStudio. You can use msPTI to build performance analysis tools for NPU applications in inference and training scenarios.
 
-> To get a quick hands-on experience, follow the order **Install the tool → Configure the environment → Run the samples**.
-
----
-
 ## 2. Environment Preparation
 
 ### 2.1 Hardware Environment
 
-- A server equipped with an Ascend NPU (see [Ascend product form description](https://www.hiascend.com/document/detail/en/AscendFAQ/ProduTech/productform/hardwaredesc_0001.html)).
+- A server equipped with an Ascend NPU (see [Ascend product form description](https://www.hiascend.com/document/detail/en/AscendFAQ/ProduTech/productform/hwaredesc_0001.html)).
 
 ### 2.2 Software Environment
 
 - **CANN (including msPTI)**: You are advised to install the CANN software (Toolkit + ops packages) first, because msPTI is integrated into CANN. If CANN is already installed, you can use it directly.
   - Quick CANN installation: [Ascend Community CANN download](https://www.hiascend.com/en/cann/download)
 - **Python environment**: If you use the msPTI Python API, ensure that a Python 3.10+ environment is configured.
-- **PyTorch + torch_npu** (optional): The Python Monitor sample depends on the PyTorch framework and TorchNPU ([installation guide](https://gitcode.com/Ascend/pytorch/blob/master/docs/en/installation_guide/building_from_source.md)).
+- **PyTorch + torch_npu** (optional): The Python Monitor sample depends on the PyTorch framework and TorchNPU ([installation guide](https://www.hiascend.com/en-sg/developer/software/ai-frameworks/pytorch/download)).
 
-### 2.3 Constraints
-
-You must not use msPTI together with other performance data collection tools. Otherwise, the collected data will be lost.
-
----
-
-## 3. Tool Installation
+### 2.3 Tool Installation
 
 msPTI is integrated into CANN. If CANN is already installed and you do not need to upgrade this tool, you can skip this step.
 
@@ -41,21 +31,13 @@ pip show mspti
 
 If the command outputs the version information without errors, the installation is successful.
 
----
+### 2.4 Constraints
 
-## 4. Quick Sample Run
+You must not use msPTI together with other performance data collection tools. Otherwise, the collected data will be lost.
 
-### 4.1 Configuring the CANN Environment Variables
+## 3. Running the Basic Sample
 
-```bash
-source ${install_path}/set_env.sh
-```
-
-Here, `${install_path}` is the CANN installation path, for example, `/usr/local/Ascend/cann`.
-
-### 4.2 Running the Basic Sample
-
-Enter the Activity API basic sample directory and run the following commands:
+Enter the Activity API basic sample directory and run the following commands. The sample is compiled and run with CMake. Therefore, ensure that `cmake`, `make`, and `g++` are installed in the environment first:
 
 ```bash
 cd ${install_path}/tools/mspti/samples/mspti_activity
@@ -82,5 +64,3 @@ result[7] is: 10.600000
 [MEMCPY] copyKind: HTOD, bytes: 32, ...
 ...
 ```
-
----

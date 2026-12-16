@@ -257,23 +257,24 @@ A buffer that is too small causes frequent Flush and increases CPU overhead, whe
 
 ### 4.4 Multiple Monitors in Parallel
 
-```python
-from mspti import KernelMonitor, HcclMonitor, CommunicationMonitor
+> [!NOTE]
+>
+> `HcclMonitor` is deprecated. Use `CommunicationMonitor` to collect communication data.
 
-# Start the three monitors at the same time
+```python
+from mspti import KernelMonitor, CommunicationMonitor
+
+# Start the two monitors at the same time
 kernel_mon = KernelMonitor()
-hccl_mon = HcclMonitor()
 comm_mon = CommunicationMonitor()
 
 kernel_mon.start(kernel_cb)
-hccl_mon.start(hccl_cb)
 comm_mon.start(comm_cb)
 
 run_distributed_training()
 
 # Stop them in any order
 kernel_mon.stop()
-hccl_mon.stop()
 comm_mon.stop()
 ```
 
@@ -391,7 +392,7 @@ kernel_mon.start(on_kernel)
 comm_mon.start(on_comm)
 
 # Distributed training
-dist.init_process_group(backend='hccl', ...)
+dist.init_process_group(backend='hccl')
 device = int(os.getenv('LOCAL_RANK'))
 torch.npu.set_device(device)
 
@@ -412,8 +413,8 @@ consumer_thread.join()
 **Analysis Points**:
 
 - **Compute/communication ratio**: If communication accounts for more than 30%, consider operator fusion or gradient accumulation.
-- **Communication bandwidth**: Use the `bandwidth` field of HcclData to determine whether the hardware upper limit is reached.
-- **Communication operator type**: Use the `alg_type` field of CommunicationData to confirm the communication algorithm used (such as `Ring` and `Tree`).
+- **Communication bandwidth**: Calculate the bandwidth from the `count` and `data_type` fields of CommunicationData and the duration (`end - start`) to determine whether the hardware upper limit is reached.
+- **Communication operator type**: Use the `alg_type` field of CommunicationData to confirm the communication algorithm used (such as `Ring` and `MESH`).
 
 ### Case 3: Custom Operator Instrumentation Analysis
 
@@ -539,9 +540,9 @@ msptiActivityEnable(MSPTI_ACTIVITY_KIND_MARKER);
 msptiActivityDisableMarkerDomain("backward");
 
 // Instrument forward propagation (the records are collected)
-mstxDomainRangeStartA(domainForward, "conv1", stream);
+auto forwardId = mstxDomainRangeStartA(domainForward, "conv1", stream);
 // ... forward computation ...
-mstxDomainRangeEnd(domainForward, id1);
+mstxDomainRangeEnd(domainForward, forwardId);
 
 // Enable the backward domain and disable the forward domain
 msptiActivityEnableMarkerDomain("backward");

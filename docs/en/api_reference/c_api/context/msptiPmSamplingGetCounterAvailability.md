@@ -53,4 +53,8 @@ msptiResult msptiPmSamplingGetCounterAvailability(msptiPmSamplingGetCounterAvail
 
 ## Returns<a name="section16621124213476"></a>
 
-`MSPTI_SUCCESS` indicates that the operation is successful. `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is a null pointer or a field is invalid, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_INVALID_METRIC` is returned when the metric ID is out of range, indicating that the operation fails.
+- `MSPTI_SUCCESS` indicates that the operation is successful.
+- `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is a null pointer or a field is invalid.
+- `MSPTI_ERROR_PARAMETER_SIZE_NOT_SUFFICIENT` is returned when `params.structSize` does not cover all fields in the current version.
+- `MSPTI_ERROR_PM_SAMPLING_INVALID_METRIC` is returned when the metric ID is out of range.
+- `MSPTI_ERROR_INNER` is returned when an internal error occurs.

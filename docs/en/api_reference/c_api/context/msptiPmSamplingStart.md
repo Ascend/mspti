@@ -29,7 +29,7 @@
 
 Starts the PM sampling window.
 
-This API can be called in the Configured or Stopped state; repeated calls in the Running state succeed with no side effect. Samples of all Start/Stop windows accumulate in the same session.
+This API can be called in the Configured or Stopped state. Samples of all Start/Stop windows accumulate in the same session.
 
 ## Function Prototype<a name="section1121883194711"></a>
 
@@ -50,4 +50,10 @@ msptiResult msptiPmSamplingStart(msptiPmSamplingStartParams *params)
 
 ## Returns<a name="section16621124213476"></a>
 
-`MSPTI_SUCCESS` indicates that the operation is successful. `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is a null pointer or a field is invalid, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_NOT_ENABLED` is returned when `pPmSamplingObject` is invalid, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_OBJECT_NOT_CONFIGURED` is returned when the session has no valid configuration, indicating that the operation fails.
+- Returns `MSPTI_SUCCESS` if the operation succeeds.
+- Returns `MSPTI_ERROR_INVALID_PARAMETER` if `params` is `NULL` or a field is invalid.
+- Returns `MSPTI_ERROR_PARAMETER_SIZE_NOT_SUFFICIENT` if `params.structSize` does not cover all fields of the current version.
+- Returns `MSPTI_ERROR_PM_SAMPLING_NOT_ENABLED` if `pPmSamplingObject` is invalid.
+- Returns `MSPTI_ERROR_INVALID_OPERATION` if the session is in the **Running** or **Created** state, or has no valid configuration yet.
+- Returns `MSPTI_ERROR_DEVICE_OFFLINE` if the DCMI data source is unavailable.
+- Returns `MSPTI_ERROR_INNER` if an internal error occurs.

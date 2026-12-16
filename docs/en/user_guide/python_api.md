@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-The msPTI Python API provides a high-level wrapper that enables Python developers to quickly integrate NPU performance data collection capabilities. The Python API is designed around the **Monitor** mode, where each Monitor is responsible for collecting one type of data.
+The msPTI Python API provides a high-level wrapper that enables you to quickly integrate NPU performance data collection capabilities. The Python API is designed around the **Monitor** mode, where each Monitor is responsible for collecting one type of data.
 
 ### 1.1 Monitor Design Pattern
 
@@ -21,8 +21,8 @@ Create Monitor → start(callback) → Run the service code → stop()
 
 | Monitor | Data Type | Data Collected |
 | --- | --- | --- |
-| `KernelMonitor` | `KernelData` | NPU Kernel execution time |
-| `HcclMonitor` | `HcclData` | HCCL communication operations (bandwidth, time) |
+| `KernelMonitor` | `KernelData` | NPU Kernel execution duration |
+| `HcclMonitor` (deprecated, use `CommunicationMonitor` instead) | `HcclData` | HCCL communication operations (bandwidth, duration) |
 | `CommunicationMonitor` | `CommunicationData` | Communication operator data (data type, algorithm, and so on) |
 | `MstxMonitor` | `MarkerData`, `RangeMarkerData` | User-defined markers (instant/range) |
 
@@ -53,7 +53,11 @@ class KernelData:
     name: str                     # Kernel name
 ```
 
-### 2.2 HcclData
+### 2.2 HcclData (Deprecated)
+
+> [!WARNING]
+>
+> `MSPTI_ACTIVITY_KIND_HCCL`, which corresponds to `HcclData`, is deprecated. Use `CommunicationData` (`MSPTI_ACTIVITY_KIND_COMMUNICATION`) in new code.
 
 ```python
 class HcclData:
@@ -171,9 +175,13 @@ monitor.stop()
 
 ---
 
-## 4. HcclMonitor Usage Guide
+## 4. HcclMonitor Usage Guide (Deprecated)
 
-Collects the time and bandwidth information of HCCL communication operations.
+> [!WARNING]
+>
+> `HcclMonitor` is deprecated and retained only for compatibility with earlier versions. Use `CommunicationMonitor` and `CommunicationData` in new code. For an example, see section 5.
+
+Collects the duration and bandwidth information of HCCL communication operations.
 
 ```python
 from mspti import HcclMonitor, HcclData
@@ -195,7 +203,7 @@ monitor.stop()
 
 ## 5. CommunicationMonitor Usage Guide
 
-Collects detailed information about communication operators, including the data type, algorithm type, and so on.
+Collects detailed information about communication operators, including the data type, algorithm type, and so on. Use this Monitor instead of the deprecated `HcclMonitor`.
 
 ```python
 from mspti import CommunicationMonitor, CommunicationData
@@ -302,7 +310,7 @@ if __name__ == "__main__":
 
 ### 6.3 Domain Control
 
-MstxMonitor supports dynamically enabling and disabling marker collection by domain:
+With MstxMonitor, you can dynamically enable and disable marker collection by domain:
 
 ```python
 # Create a domain (through the MSTX API)

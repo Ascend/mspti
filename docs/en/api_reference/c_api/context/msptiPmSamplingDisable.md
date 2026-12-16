@@ -50,4 +50,8 @@ msptiResult msptiPmSamplingDisable(msptiPmSamplingDisableParams *params)
 
 ## Returns<a name="section16621124213476"></a>
 
-`MSPTI_SUCCESS` indicates that the operation is successful. `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is a null pointer or a field is invalid, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_NOT_ENABLED` is returned when `pPmSamplingObject` is invalid, indicating that the operation fails.
+- Returns `MSPTI_SUCCESS` if the operation succeeds.
+- Returns `MSPTI_ERROR_INVALID_PARAMETER` if `params` is `NULL` or a field is invalid.
+- Returns `MSPTI_ERROR_PARAMETER_SIZE_NOT_SUFFICIENT` if `params.structSize` does not cover all fields of the current version.
+- Returns `MSPTI_ERROR_PM_SAMPLING_NOT_ENABLED` if `pPmSamplingObject` is invalid (`NULL`, a dangling pointer, or a destroyed handle).
+- Returns `MSPTI_ERROR_INNER` if an internal error occurs.

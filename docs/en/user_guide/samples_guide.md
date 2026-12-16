@@ -36,11 +36,13 @@ This document provides msPTI sample sets to help you understand and use the msPT
 - For hardware environment requirements, see [Ascend Product Models](https://www.hiascend.com/document/detail/en/AscendFAQ/ProduTech/productform/hardwaredesc_0001.html).
 
 - For details about the software environment, see [CANN Quick Installation](https://www.hiascend.com/en/cann/download) to install the CANN Toolkit and ops operator package of the corresponding version and configure the CANN environment variables.
-- The msPTI Python API samples depend on the PyTorch framework and TorchNPU plugin. Ensure that they are installed. For details, see [TorchNPU Software Installation](https://gitcode.com/Ascend/pytorch/blob/master/docs/en/installation_guide/building_from_source.md).
+- The msPTI Python API samples depend on the PyTorch framework and TorchNPU plugin. Ensure that they are installed. For details, see [TorchNPU Software Installation](https://www.hiascend.com/en-sg/en/developer/software/ai-frameworks/pytorch/download).
 
 **Constraints**
 
-The msPTI tool cannot be used together with any other performance data collection tools. Otherwise, the collected data will be lost.
+- The msPTI tool cannot be used together with any other performance data collection tools. Otherwise, the collected data will be lost.
+
+- Enabling the msPTI tool occupies device-side on-chip memory. Ensure that the target device to be profiled reserves at least 40 MB of memory.
 
 ## 4. msPTI Sample Set
 
@@ -48,7 +50,7 @@ This section provides examples of using msPTI APIs for users to understand how t
 
 **Building and Executing Samples<a name="zh-cn_topic_0000002257378834_section6122533557"></a>**
 
-1. After installing the CANN software, log in to the environment as the CANN running user and run the `source /${install_path}/set_env.sh` command to set environment variables. In the preceding command, `${install_path}` indicates the path for storing the CANN software installation files, for example, `/usr/local/Ascend/cann`.
+1. After installing the CANN software, log in to the environment as the CANN running user and run the `source ${install_path}/set_env.sh` command to set environment variables. In the preceding command, `${install_path}` indicates the path where the installed CANN software files are stored, for example, `/usr/local/Ascend/cann`.
    Example:
 
    ```bash
@@ -59,7 +61,7 @@ This section provides examples of using msPTI APIs for users to understand how t
 
    The msPTI sample code is integrated in the CANN Toolkit development kit, which is stored in `${install_path}/tools/mspti/samples`.
 
-   Replace `${install_path}` with the path for storing the CANN software installation files. For example, if the installation is performed by the `root` user, the path is `/usr/local/Ascend/cann`.
+   Replace `${install_path}` with the path where the installed CANN software files are stored. For example, if you install as the `root` user, the path is `/usr/local/Ascend/cann`.
 
    Example:
 
@@ -75,26 +77,21 @@ This section provides examples of using msPTI APIs for users to understand how t
 
 The following table describes the samples provided currently.
 
-- Callback API
+| Sample Directory                                             | API Type            | Applicable Scenario                                          | Description                                                  |
+| ------------------------------------------------------------ | ------------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| [pm_sampling](../../../samples/pm_sampling)                  | PM Sampling API     | Sampling of all available metrics and image reading          | Demonstrates querying metrics, creating and configuring a session, decoding images, displaying results per instance, and draining data after stopping. |
+| [callback_domain](../../../samples/callback_domain)          | Callback API        | Runtime API callback interception and pre-/post-processing   | Demonstrates subscribing to a specified domain using `msptiEnableDomain` and executing callback logic before and after API calls. |
+| [callback_finalize](../../../samples/callback_finalize)      | Callback API        | Unloading a profiling session and starting a new session     | Demonstrates calling `msptiFinalize` to unload msPTI while the process continues running and callback dispatching stops, and resuming collection when a new session is started. |
+| [callback_mstx](../../../samples/callback_mstx)              | Callback API + MSTX | Launch Kernel path instrumentation and context pass-through  | Demonstrates combined profiling with Callback and MSTX, as well as passing configuration or runtime parameters through `userdata`. |
+| [mspti_activity](../../../samples/mspti_activity)            | Activity API        | Basic activity data profiling and buffer handling            | Demonstrates the profiling workflow for activity data such as kernels and memory, as well as the allocation, consumption, and management of activity buffers. |
+| [mspti_correlation](../../../samples/mspti_correlation)      | Activity API        | Correlation analysis between API delivery and kernel execution | Demonstrates using `correlationId` to correlate Runtime API records with kernel execution records. |
+| [mspti_external_correlation](../../../samples/mspti_external_correlation) | Activity API        | Cross-layer call chain correlation analysis                  | Demonstrates pushing and popping external correlation IDs to link call relationships across different layers. |
+| [mspti_hccl_activity](../../../samples/mspti_hccl_activity)  | Activity API        | HCCL communication profiling and analysis                    | Demonstrates enabling HCCL-related activity profiling and obtaining communication operator data. |
+| [mspti_mstx_activity_domain](../../../samples/mspti_mstx_activity_domain) | Activity API + MSTX | Domain-level instrumentation profiling control               | Demonstrates dynamically enabling and disabling instrumentation profiling by `mstxDomain` to control the profiling scope and performance overhead. |
+| [python_monitor](../../../samples/python_monitor)            | Python API          | Compute and communication duration profiling in Python scenarios | Demonstrates using `KernelMonitor` and `CommunicationMonitor` to obtain duration data for compute and communication operators. |
+| [python_mstx_monitor](../../../samples/python_mstx_monitor)  | Python API + MSTX   | Custom instrumentation analysis in Python scenarios          | Demonstrates using `MstxMonitor` to profile the instrumentation duration of specified operators or code segments. |
 
-  | Example                                            | Description                                                        |
-  | ------------------------------------------------ | ------------------------------------------------------------ |
-  | [callback_domain](../../../samples/callback_domain) | 1. Demonstrates the callback API function. You can call the `msptiEnableDomain` API to perform callback operations before and after the runtime API.|
-  | [callback_mstx](../../../samples/callback_mstx)     | 1. Demonstrates the function of combining the callback and msTX APIs. The callback API and msTX API are used to collect operator data by performing dotting operations before and after the runtime kernel launch.<br> 2. Demonstrates the usage of userdata in the callback. You can use userdata to transparently transmit configurations or some running parameters.|
+## Additional Notes
 
-- Activity API
-
-  | Example                                                        | Description                                                        |
-  | ------------------------------------------------------------ | ------------------------------------------------------------ |
-  | [mspti_activity](../../../samples/mspti_activity)               | 1. Demonstrates the basic functions of the Activity API. It shows how to profile kernels and memory.<br> 2. This sample demonstrates the basic running of the Activity API, including the basic usage of the Activity API, such as activity buffer allocation and buffer consumption.|
-  | [mspti_correlation](../../../samples/mspti_correlation)         | 1. Demonstrates the basic functions of the Activity API. It shows how to use the `correlationId` field to correlate the API with the kernel data.<br> 2. This sample demonstrates the association between the runtime API delivery and the actual kernel execution data. After the association, the operator delivery and execution can be mapped to each other, facilitating performance bottleneck analysis.|
-  | [mspti_external_correlation](../../../samples/mspti_external_correlation) | 1. This sample demonstrates the msPTI external correlation function.<br>2. This sample demonstrates the usage of the `msptiActivityPopExternalCorrelationId` and `msptiActivityPushExternalCorrelationId` APIs. You can use these APIs to associate various APIs to facilitate the backtracking of the function call stack.|
-  | [mspti_hccl_activity](../../../samples/mspti_hccl_activity)     | 1. This sample demonstrates the basic functions of the Activity API and how to collect communication data by using the Hccl switch.|
-  | [mspti_mstx_activity_domain](../../../samples/mspti_mstx_activity_domain) | 1. This sample demonstrates the function of controlling the mstxDomain by using msPTI. You can use the switch to control whether to collect the dotting data.<br> 2. You can use the msPTI switch to enable or disable the collection of dotting data in real time, reducing performance loss.|
-
-- Python API
-
-  | Example                                                    | Description                                                        |
-  | -------------------------------------------------------- | ------------------------------------------------------------ |
-  | [python_monitor](../../../samples/python_monitor)           | 1. This sample demonstrates the basic usage of the Monitor, and how to obtain the time consumed by the compute operator and communication operator through `KernelMonitor` and `CommunicationMonitor`.|
-  | [python_mstx_monitor](../../../samples/python_mstx_monitor) | 1. This example demonstrates how to use `MstxMonitor`. You can use Mstx to collect the time consumed by operators (such as matmul).|
+- [`common`](../../../samples/common) is the common header directory for samples and is not a standalone runnable sample.
+- Python samples additionally depend on PyTorch and the `torch_npu` plugin.

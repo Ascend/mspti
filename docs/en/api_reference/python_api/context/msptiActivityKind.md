@@ -10,7 +10,7 @@ class MsptiActivityKind(Enum):
     MSPTI_ACTIVITY_KIND_MARKER = 1 # Activity record type of the msPTI dotting capability (marking the instantaneous moment). The maximum number of dots supported is the maximum value of uint32_t. The returned structure is MarkerData or RangeMarkerData
     MSPTI_ACTIVITY_KIND_KERNEL = 2 # Activity record type for collecting information about computing operators in the aclnn scenario. The returned structure is KernelData
     MSPTI_ACTIVITY_KIND_API = 3 # Reserved parameter, which is not open to the public
-    MSPTI_ACTIVITY_KIND_HCCL = 4 # Activity record type for collecting communication operators. The returned structure is HcclData
+    MSPTI_ACTIVITY_KIND_HCCL = 4 # Deprecated. Activity record type for collecting communication operators. The returned structure is HcclData. You are advised to use MSPTI_ACTIVITY_KIND_COMMUNICATION
     MSPTI_ACTIVITY_KIND_MEMORY = 5 # Reserved parameter, which is not open to the public
     MSPTI_ACTIVITY_KIND_MEMSET = 6 # Reserved parameter, which is not open to the public
     MSPTI_ACTIVITY_KIND_MEMCPY = 7 # Reserved parameter, which is not open to the public
@@ -23,3 +23,7 @@ class MsptiActivityKind(Enum):
     MSPTI_ACTIVITY_KIND_COUNT = 14
     MSPTI_ACTIVITY_KIND_FORCE_INT = 0x7fffffff
 ```
+
+> [!WARNING]
+>
+> `MSPTI_ACTIVITY_KIND_HCCL` is deprecated and retained only for compatibility with earlier versions. For new code, use `MSPTI_ACTIVITY_KIND_COMMUNICATION`. Its corresponding data class is [CommunicationData](CommunicationData.md).

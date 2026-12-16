@@ -1,5 +1,9 @@
 # HcclMonitor.start<a name="ZH-CN_TOPIC_0000002143882701"></a>
 
+> [!WARNING]
+>
+> `HcclMonitor` is deprecated and retained only for compatibility with earlier versions. For new code, use `CommunicationMonitor`.
+
 ## Product Support <a name="zh-cn_topic_0000002111094444_section5889102116569"></a>
 
 > [!NOTE]

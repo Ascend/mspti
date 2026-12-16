@@ -31,7 +31,9 @@ Decodes samples from the internal sample queue and writes them into a counter da
 
 This API can be called in the **Running** or **Stopped** state. Decoding is incremental and consumes the internal sample queue: each call moves the samples that have not been decoded yet from the queue into the image (the image is rewritten starting from its first sample slot), and the decoded samples are removed from the queue. Therefore, repeated calls never decode the same batch of samples twice. When the image is full, decoding stops and `pDecodeStopReason` is set to `MSPTI_PM_SAMPLING_DECODE_STOP_REASON_COUNTER_DATA_FULL`; when all samples in the queue have been decoded, `pDecodeStopReason` is set to `MSPTI_PM_SAMPLING_DECODE_STOP_REASON_END_OF_RECORDS`.
 
-The `pOverflow` output parameter reports whether the internal sample queue dropped samples due to overflow since the last call (the flag is cleared upon reading). If `MSPTI_ERROR_PM_SAMPLING_BUFFER_OVERFLOW` is returned because the image capacity is insufficient, samples in the queue are not lost; adjust the image capacity and decode again.
+The `pOverflow` output parameter reports whether the internal sample queue dropped samples due to overflow since the last call (the flag is cleared upon reading).
+
+Decoding validates before writing: issues detected before queue consumption (such as invalid parameters, mismatched image size or header, or unsatisfied session state) do not consume samples and leave the queue unchanged. Once a batch is consumed, any subsequent validation failure discards the batch without rollback, does not write the batch results to the image, and does not update `pOverflow` or `pDecodeStopReason`. Retrying cannot recover that batch.
 
 ## Function Prototype<a name="section1121883194711"></a>
 
@@ -56,4 +58,11 @@ msptiResult msptiPmSamplingDecodeData(msptiPmSamplingDecodeDataParams *params)
 
 ## Returns<a name="section16621124213476"></a>
 
-`MSPTI_SUCCESS` indicates that the operation is successful. `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is a null pointer or a field is invalid, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_NOT_ENABLED` is returned when `pPmSamplingObject` is invalid, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_BUFFER_OVERFLOW` is returned when the image has no free slot for new samples, indicating that the operation fails.
+- Returns `MSPTI_SUCCESS` if the operation succeeds.
+- Returns `MSPTI_ERROR_INVALID_PARAMETER` if `params` is `NULL`, a field is invalid, or the consumed batch contains invalid sample data (for example, the start timestamp is later than the end timestamp).
+- Returns `MSPTI_ERROR_PARAMETER_SIZE_NOT_SUFFICIENT` if `params.structSize` does not cover all fields of the current version.
+- Returns `MSPTI_ERROR_PM_SAMPLING_NOT_ENABLED` if `pPmSamplingObject` is invalid.
+- Returns `MSPTI_ERROR_INVALID_OPERATION` if the session is not in the **Running** or **Stopped** state.
+- Returns `MSPTI_ERROR_PM_SAMPLING_INVALID_METRIC` if the consumed batch contains an unconfigured metric ID.
+- Returns `MSPTI_ERROR_PM_SAMPLING_BUFFER_OVERFLOW` if the consumed batch exceeds the single-sample entry capacity that the image can hold.
+- Returns `MSPTI_ERROR_INNER` if an internal error occurs.

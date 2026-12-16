@@ -47,7 +47,7 @@ msptiResult msptiActivityGetEnabledKinds(msptiSubscriberHandle subscriber, mspti
 | --- | --- | --- |
 | subscriber | Input | Subscriber handle. |
 | buffer | Output | Buffer used to store enabled Activity Kinds. If it is NULL, only the number of enabled Activity Kinds is returned through `enabledKindsCount`. |
-| bufferSize | Input | Size of `buffer`. If it is NULL, only the number of enabled Activity Kinds is returned through `enabledKindsCount`. If it is NULL and `buffer` is not NULL, `MSPTI_ERROR_INVALID_PARAMETER` is returned. |
+| bufferSize | Input | Size of `buffer`. If it is NULL, only the number of enabled Activity Kinds is returned through `enabledKindsCount`. If `bufferSize` is NULL and `buffer` is not NULL, `MSPTI_ERROR_INVALID_PARAMETER` is returned. |
 | enabledKindsCount | Output | Number of enabled Activity Kinds. If it is NULL, `MSPTI_ERROR_INVALID_PARAMETER` is returned. |
 
 ## Returns<a name="section16621124213476"></a>

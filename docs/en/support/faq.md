@@ -126,9 +126,9 @@ msPTI provides the following types of APIs:
 
 | API Type | Description |
 | --- | --- |
-| **C Activity API** | Collects activity data such as Kernel, Memory, HCCL, and Marker for Tracing and Profiling. |
+| **C Activity API** | Collects activity data such as Kernel, Memory, communication, and Marker for Tracing and Profiling. |
 | **C Callback API** | Subscribes to Runtime/HCCL callbacks and runs custom logic before and after API calls. |
-| **Python API** | Provides high-level interfaces such as `KernelMonitor`, `HcclMonitor`, `MstxMonitor`, and `CommunicationMonitor`. |
+| **Python API** | Provides high-level interfaces such as `KernelMonitor`, `MstxMonitor`, and `CommunicationMonitor`. `HcclMonitor` is deprecated. |
 
 For detailed interface definitions, see [C API Reference](../api_reference/c_api/README.md) and [Python API Reference](../api_reference/python_api/README.md).
 
@@ -148,7 +148,7 @@ For detailed interface definitions, see [C API Reference](../api_reference/c_api
 
 ### Q16: What Additional Installation Do the Python Samples Require?
 
-The Python samples (`python_monitor` and `python_mstx_monitor`) additionally depend on the PyTorch framework and the TorchNPU plugin. See [TorchNPU Software Installation](https://gitcode.com/Ascend/pytorch/blob/master/docs/en/installation_guide/building_from_source.md).
+The Python samples (`python_monitor` and `python_mstx_monitor`) additionally depend on the PyTorch framework and the TorchNPU plugin. See [TorchNPU Software Installation](https://www.hiascend.com/en-sg/en/developer/software/ai-frameworks/pytorch/download).
 
 ### Q17: What Is the Activity Buffer and How Do I Manage It?
 
@@ -171,27 +171,36 @@ External correlation IDs implement a push/pop mechanism through `msptiActivityPu
 
 Use `msptiActivityEnableMarkerDomain`/`msptiActivityDisableMarkerDomain` (C API) or `MstxMonitor.enable_domain`/`MstxMonitor.disable_domain` (Python API) to dynamically start or stop marker collection by domain, thereby controlling the collection scope and performance overhead.
 
+### Q21: What Are the Ways to Add Markers and Do They Introduce Extra Performance Overhead?
+
+Currently, there are two main ways to add markers:
+
+1. Use the msTX API provided by the CANN package. For details, see [MindStudio Tools Extension Library API Reference](https://gitcode.com/Ascend/mstx/blob/26.3.0/docs/en/api_reference/README.md).
+2. Use the API provided by the msTX module in TorchNPU. For details, see [torch_npu.npu.mstx.mark](https://gitcode.com/Ascend/op-plugin/blob/26.3.0/docs/en/custom_APIs/torch_npu-npu/torch_npu-npu-mstx-mark.md).
+
+Adding markers introduces extra overhead, and the amount of overhead depends on the number of markers. Therefore, you are advised to add markers only at key positions in model execution and keep the number small to avoid introducing excessive overhead and affecting performance.
+
 ---
 
 ## Common Errors and Troubleshooting
 
-### Q21: What If `pip show mspti` Reports That the Command Does Not Exist?
+### Q22: What If `pip show mspti` Reports That the Command Does Not Exist?
 
 Verify that the current terminal uses the Python environment in which msPTI is installed. You can confirm the Python path by running the `which python` command, and then switch to the correct virtual environment.
 
-### Q22: What If a Sample Fails to Run Because `set_env.sh` Cannot Be Found?
+### Q23: What If a Sample Fails to Run Because `set_env.sh` Cannot Be Found?
 
-Verify that `${install_path}` is replaced with the actual CANN installation path, for example, `/usr/local/Ascend/cann`. If you are not sure about the installation path, find it by running `find / -name "set_env.sh" 2>/dev/null`.
+Verify that `${install_path}` has been replaced with the actual CANN installation path, for example, `/usr/local/Ascend/cann`. If you are not sure about the installation path, find it by running `find / -name "set_env.sh" 2>/dev/null`.
 
-### Q23: What If `ms_install.py` Download Fails or an SSL Certificate Error Occurs?
+### Q24: What If `ms_install.py` Download Fails or an SSL Certificate Error Occurs?
 
 See [FAQ](https://www.hiascend.com/developer/blog/details/02176213671719317003). If the environment does not allow network access, download the script on a device that has network access first, and then copy it to the target device.
 
-### Q24: What If the CMake Version Is Too Low When Compiling the Source Code?
+### Q25: What If the CMake Version Is Too Low When Compiling the Source Code?
 
 msPTI requires CMake 3.14 or later. Upgrade CMake and try again.
 
-### Q25: What If No Data or Incomplete Data Is Collected When Running Samples?
+### Q26: What If No Data or Incomplete Data Is Collected When Running Samples?
 
 1. Verify that msPTI is correctly installed: `pip show mspti`
 2. Verify that the CANN environment variables are correctly configured: `source ${install_path}/set_env.sh`

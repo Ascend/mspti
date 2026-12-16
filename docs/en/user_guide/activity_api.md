@@ -2,48 +2,137 @@
 
 ## 1. Overview
 
-The Activity API is the core data collection interface of msPTI. It uses an asynchronous buffer mechanism to collect Activity records of various kinds generated while a CANN application runs, including Kernel execution, API calls, memory operations, communication data, user-defined markers, and so on.
+The Activity API is the core data collection interface of msPTI. It uses an asynchronous buffer mechanism to collect records of various activities generated while a CANN application runs, including Kernel execution, API calls, memory operations, communication data, user-defined markers, and so on.
 
 ### 1.1 Core Concepts
 
 - **Activity Record**: A performance record of an NPU activity. Each activity type corresponds to a C structure.
 - **Activity Buffer**: A memory buffer that caches Activity Records. You provide the buffer, and msPTI fills it.
-- **Activity Kind**: an activity type enumeration, identified by `msptiActivityKind`
+- **Activity Kind**: An activity type enumeration, identified by `msptiActivityKind`.
 - **Buffer Callback**: The buffer request and completion callbacks that you register. msPTI interacts with you through these callbacks.
 
 ### 1.2 Workflow
 
 ```text
 You register callbacks → msPTI requests an empty buffer through RequestFunc → data collection fills the buffer
-    → msPTI returns the full buffer through CompleteFunc → you iterate through and parse the records
-    → you return the empty buffer through RequestFunc
+    → msPTI returns the deliverable buffer through CompleteFunc → you iterate through and parse the records
 ```
 
 ---
 
-## 2. Activity Kind
+## 2. Activity API Mechanism
 
-| Enumerated Value | Kind Constant | Description | Corresponding Data Structure |
-| --- | --- | --- | --- |
-| 1 | MSPTI_ACTIVITY_KIND_MARKER | User-defined marker | `msptiActivityMarker` |
-| 2 | MSPTI_ACTIVITY_KIND_KERNEL | NPU Kernel execution | `msptiActivityKernel` |
-| 3 | MSPTI_ACTIVITY_KIND_API | CANN API call | `msptiActivityApi` |
-| 4 | MSPTI_ACTIVITY_KIND_HCCL | HCCL communication operation | `msptiActivityHccl` |
-| 5 | MSPTI_ACTIVITY_KIND_MEMORY | Memory allocation/free | `msptiActivityMemory` |
-| 6 | MSPTI_ACTIVITY_KIND_MEMSET | Memory set operation | `msptiActivityMemset` |
-| 7 | MSPTI_ACTIVITY_KIND_MEMCPY | Memory copy operation | `msptiActivityMemcpy` |
-| 8 | MSPTI_ACTIVITY_KIND_EXTERNAL_CORRELATION | External correlation ID | `msptiActivityExternalCorrelation` |
-| 9 | MSPTI_ACTIVITY_KIND_COMMUNICATION | Communication operator data | `msptiActivityCommunication` |
-| 10 | MSPTI_ACTIVITY_KIND_ACL_API | ACL-level API call | — |
-| 11 | MSPTI_ACTIVITY_KIND_NODE_API | Node-level API call | — |
-| 12 | MSPTI_ACTIVITY_KIND_RUNTIME_API | Runtime-level API call | — |
-| 13 | MSPTI_ACTIVITY_KIND_OVERHEAD | Overhead of msPTI itself (resource creation, buffer request/flush, and so on) | `msptiActivityOverhead` |
+The Activity API collects the activities generated on the host (CPU) and the device (NPU) through an asynchronous buffer mechanism. The related declarations are in `mspti_activity.h`, which is referenced by `mspti.h`. Before you start, read the following terms and learn about the buffering and flush mechanisms.
+
+### 2.1 Terms
+
+1. **Activity Record**
+
+   Activities on the host and the device are reported as C structures, and each activity type corresponds to one structure, such as `msptiActivityKernel` and `msptiActivityApi`. All records use `msptiActivity` as the common type, and the `kind` field identifies the specific type. When you iterate through a buffer, read `record->kind` first, and then cast the `msptiActivity*` pointer to the pointer of the corresponding structure. For example, see the `PrintActivity` function in Chapter 6 and the `samples/mspti_activity` sample.
+
+2. **Activity Buffer**
+
+   An Activity Buffer transfers one or more Activity Records from msPTI to the client. msPTI writes records to the buffer when activities occur. Because records of different Activity Kinds can be written asynchronously by host threads or by device-side parse threads, msPTI **does not guarantee** the global ordering between records of different Kinds in the same buffer. The client must provide empty buffers in time, or records can be dropped. You can query the number of dropped records through `msptiActivityGetNumDroppedRecords`.
+
+3. **Activity Kind**
+
+   The `msptiActivityKind` enumeration identifies the activity type. All Kinds are disabled by default, and you must explicitly call `msptiActivityEnable` to enable them.
+
+### 2.2 Asynchronous Buffering Mechanism
+
+Asynchronous buffering relies on the callbacks registered through `msptiActivityRegisterCallbacks`, and you can trigger delivery on demand through `msptiActivityFlushAll`:
+
+1. Call `msptiActivityRegisterCallbacks` to register two callbacks:
+   - **RequestFunc**: Called when msPTI needs an empty buffer. The client returns the buffer pointer, the size, and the maximum number of records. Set `*buffer` to `NULL` to reject the request, in which case records can be dropped.
+   - **CompleteFunc**: Called when a buffer can be delivered. The client iterates through the records within `validSize` bytes through `msptiActivityGetNextRecord`.
+2. Return from the callbacks as soon as possible. Do not perform time-consuming operations such as file writes or network transmission in the callbacks, or service execution can be affected. Copy or queue the records first, and then process them asynchronously in a background thread.
+3. You can preallocate a buffer pool and reuse consumed buffers in RequestFunc to reduce frequent `malloc`/`free` calls.
+4. Do not call management interfaces such as `msptiSubscribe`, `msptiUnsubscribe`, and `msptiActivityFlushAll` in RequestFunc or CompleteFunc. Otherwise, deadlocks or process exceptions can occur.
+
+Buffer size involves a trade-off. A buffer that is too small makes msPTI request and deliver buffers frequently, and a buffer that is too large delays data delivery and increases memory usage. Keep the Activity Buffer at least 2 MB. The samples use 8 MB by default, and you can increase the size to 10 MB to 16 MB for large-scale communication collection. When the valid data in the current buffer reaches about 80% of its capacity, msPTI puts the buffer into the pending delivery queue. Therefore, a buffer does not need to be full before delivery.
+
+> [!NOTE]
+>
+> msPTI currently uses a single current buffer for all application threads and protects it with an internal mutex. This solution uses less memory, but lock contention can occur during multithreaded high-concurrency collection.
+
+The Activity API does not require CANN initialization to complete first. Only activities that occur after you enable collection are recorded. After you call `msptiActivityEnable` to enable one or more Kinds, collection takes effect immediately. Therefore, call it after `msptiSubscribe` and before service execution. Some Kinds rely on `LD_PRELOAD` injection, such as the deprecated `MSPTI_ACTIVITY_KIND_HCCL` and `MEMORY`/`MEMSET`/`MEMCPY` when the runtime does not support memory reporting. If `libmspti.so` is not preloaded correctly, `msptiActivityEnable` returns `MSPTI_ERROR_WITHOUT_LD_PRELOAD`. If a Kind is not supported, the function returns `MSPTI_ERROR_INVALID_PARAMETER`.
+
+### 2.3 Buffer Flush and Data Delivery
+
+When a buffer reaches the delivery threshold, msPTI adds it to the pending delivery queue, and an internal thread returns it to the client through the CompleteFunc callback. The client can also request delivery on demand:
+
+- **Flush on demand (`msptiActivityFlushAll`)**: Immediately delivers all queued buffers and the buffer that is being written, even if the buffer is not full. Call this function at the end of collection and before `msptiFinalize` or `msptiUnsubscribe` to ensure that all remaining data is returned.
+- **Periodic flush (`msptiActivityFlushPeriod`)**: Sets the interval of the periodic check in milliseconds. msPTI periodically checks and delivers the buffers that have reached the delivery threshold. Set the interval to 0 to disable the periodic check. Periodic flushing is disabled by default. Even after you enable it, you can still call `msptiActivityFlushAll` at any time to deliver data on demand.
+
+> [!NOTE]
+>
+> - The `flag` parameter of `msptiActivityFlushAll` is reserved. Passing 0 or any other value produces the same behavior. The interface does not distinguish between "delivering completed records" and "forcefully delivering incomplete records".
+> - The thread that calls CompleteFunc is not fixed. Automatic delivery is performed in an internal thread of msPTI, while delivery triggered by `msptiActivityFlushAll` is performed in the thread that calls the interface. Therefore, CompleteFunc must be thread-safe and must not block for a long time.
+> - msPTI writes a record to the buffer only after all record information, including the timestamp, is complete. Device-side records also require parsing and NPU-to-CPU timestamp conversion. Therefore, delivery can be delayed. For device-side Kinds such as `KERNEL` and `COMMUNICATION`, `msptiActivityDisable` proactively flushes the device collection data and waits for the parse queue to drain, with up to 5 retries at an interval of 20 ms. For this reason, when you end collection, disable the related Kinds first, and then call `msptiActivityFlushAll`.
+
+### 2.4 Attribute Configuration
+
+`msptiActivityGetAttribute` and `msptiActivitySetAttribute` read and write attributes related to Activity collection behavior. The following attributes are supported:
+
+| Attribute | Value Type | Description |
+| --- | --- | --- |
+| `MSPTI_ACTIVITY_ATTR_CHANNEL_BUFFER_SIZE` | `uint32_t` | Size of the device-side channel buffer. Default value is 2 MB. Value range is [2 MB, 10 MB]. This attribute takes effect only for channel buffers created after the attribute is set. Therefore, set it before you enable Activity Kinds. |
+| `MSPTI_ACTIVITY_ATTR_TIMESTAMP_CALLBACK` | `msptiTimestampCallbackFunc` | Custom timestamp callback. You can also register it through `msptiActivityRegisterTimestampCallback`. Set it before you enable any Activity Kind. |
+
+If the attribute value buffer is too small, the interface returns `MSPTI_ERROR_PARAMETER_SIZE_NOT_SUFFICIENT`. If the attribute or value is invalid, the interface returns `MSPTI_ERROR_INVALID_PARAMETER`.
+
+### 2.5 Internal Thread Model of msPTI
+
+To reduce interference with service threads, msPTI performs buffer delivery, device data collection, and parsing in internal threads:
+
+- **ActivityManager thread**: Created when you call `msptiActivityRegisterCallbacks`. This thread waits for events such as a buffer reaching the delivery threshold, a periodic flush timeout, or collection stopping, and then schedules the CompleteFunc callback to deliver data.
+- **Device collection and consumption threads**: msPTI creates a collection thread (`DevProfTask`) and a data consumption thread (`ChConsumer`) for each device and channel. These threads read data from the driver, parse Activity Records, and convert NPU timestamps to CPU timestamps.
+- **Parse task threads**: msPTI starts analysis tasks for each Activity Kind to process records that require correlation computing, such as Kernel and Communication records.
+
+When you call `msptiFinalize`, or run the cleanup process after `msptiUnsubscribe`, msPTI stops and reclaims the preceding threads. This process does not deliver buffer data automatically. Therefore, the caller still needs to call `msptiActivityFlushAll` in advance.
+
+### 2.6 Thread Safety and Concurrent Call Constraints
+
+The Buffer callbacks of msPTI can run concurrently in multiple service threads, and the management interfaces of the Activity API modify the global collection state. **Try not to call** `msptiSubscribe`, `msptiUnsubscribe`, `msptiFinalize`, `msptiActivityRegisterCallbacks`, `msptiActivityEnable`/`msptiActivityDisable`, `msptiActivityFlushAll`, `msptiActivityFlushPeriod`, and `msptiActivitySetAttribute` concurrently from multiple threads. Otherwise, the internal state of msPTI can become abnormal, for example:
+
+- Callback handles are replaced during subscription or unsubscription, which causes callback loss and even access to a released subscriber.
+- A buffer is flushed again by another thread while it is being delivered, which causes the same buffer to be delivered repeatedly or the data order to be abnormal.
+- The collection switch is inconsistent with the subscription state, which causes Activity data loss or incomplete records.
+- Internal threads and resources are accessed concurrently during cleanup, which can cause a process crash in severe cases.
+
+Follow these constraints:
+
+- A single management thread handles subscription, enabling, flushing, and unsubscription. Service threads run service code only.
+- Before you call `msptiActivityFlushAll`, ensure that service threads no longer generate new activities, or stop collection of the related Activity Kinds first.
+- Do not call the preceding management interfaces in Buffer callbacks, to avoid reentrancy. For details, see 2.3.
+- If you must call these interfaces in a multithreaded environment, serialize the calls with a mutex, and ensure that no concurrent subscription, unsubscription, enabling, or flush operation occurs during the calls.
+- Query interfaces such as `msptiActivityIsEnabled` can be called concurrently. The iteration state of `msptiActivityGetNextRecord` is derived from the buffer. Therefore, different buffers can be iterated in an interleaved manner in different threads, but do not share the same record pointer across threads.
 
 ---
 
-## 3. Core Data Structures
+## 3. Activity Kinds
 
-### 3.1 Activity Kernel (Kernel Execution Record)
+| Enumerated Value | Kind Constant | Description | Corresponding Data Structure |
+| --- | --- | --- | --- |
+| 1 | MSPTI_ACTIVITY_KIND_MARKER | User-defined marker | msptiActivityMarker |
+| 2 | MSPTI_ACTIVITY_KIND_KERNEL | NPU Kernel execution | msptiActivityKernel |
+| 3 | MSPTI_ACTIVITY_KIND_API | CANN API call | msptiActivityApi |
+| 4 | MSPTI_ACTIVITY_KIND_HCCL | HCCL communication operation (**deprecated**, use `MSPTI_ACTIVITY_KIND_COMMUNICATION` instead) | msptiActivityHccl |
+| 5 | MSPTI_ACTIVITY_KIND_MEMORY | Memory allocation/free | msptiActivityMemory |
+| 6 | MSPTI_ACTIVITY_KIND_MEMSET | Memory set operation | msptiActivityMemset |
+| 7 | MSPTI_ACTIVITY_KIND_MEMCPY | Memory copy operation | msptiActivityMemcpy |
+| 8 | MSPTI_ACTIVITY_KIND_EXTERNAL_CORRELATION | External correlation ID | msptiActivityExternalCorrelation |
+| 9 | MSPTI_ACTIVITY_KIND_COMMUNICATION | Communication operator data | msptiActivityCommunication |
+| 10 | MSPTI_ACTIVITY_KIND_ACL_API | ACL-level API call | — |
+| 11 | MSPTI_ACTIVITY_KIND_NODE_API | Node-level API call | — |
+| 12 | MSPTI_ACTIVITY_KIND_RUNTIME_API | Runtime-level API call | — |
+| 13 | MSPTI_ACTIVITY_KIND_OVERHEAD | Overhead of msPTI itself (resource creation, buffer request and flush, and so on) | msptiActivityOverhead |
+
+---
+
+## 4. Core Data Structures
+
+### 4.1 Activity Kernel (Kernel Execution Record)
 
 ```c
 typedef struct {
@@ -57,7 +146,7 @@ typedef struct {
 } msptiActivityKernel;
 ```
 
-### 3.2 Activity API (API Call Record)
+### 4.2 Activity API (API Call Record)
 
 ```c
 typedef struct {
@@ -70,29 +159,29 @@ typedef struct {
 } msptiActivityApi;
 ```
 
-### 3.3 Activity Memory (Memory Operation Record)
+### 4.3 Activity Memory (Memory Operation Record)
 
-Records memory allocation and release operations. They correspond to the memory management APIs of the CANN Runtime layer, such as `aclrtMalloc` and `aclrtFree`.
+Records memory allocation and release operations. These operations correspond to the memory management APIs of the CANN Runtime layer, such as `aclrtMalloc` and `aclrtFree`.
 
 ```c
 typedef struct {
     msptiActivityKind kind;              // Fixed to MSPTI_ACTIVITY_KIND_MEMORY
-    msptiActivityMemoryOperationType memoryOperationType; // Operation type (ALLOCATION/RELEASE)
+    msptiActivityMemoryOperationType memoryOperationType; // Operation type (ALLOCATION allocates, RELEASE releases)
     msptiActivityMemoryKind memoryKind;   // Memory type (DEVICE device memory, HOST host memory, MANAGED unified management)
     uint64_t correlationId;              // Correlation ID
     uint64_t start;                      // Start timestamp (ns)
     uint64_t end;                        // End timestamp (ns)
     uint64_t address;                    // Memory address
-    uint64_t bytes;                      // Number of bytes allocated or freed
+    uint64_t bytes;                      // Number of bytes allocated or released
     uint32_t processId;                  // Process ID
     uint32_t deviceId;                   // Device ID
     uint32_t streamId;                   // Stream ID, set to MSPTI_INVALID_STREAM_ID when no stream is associated
 } msptiActivityMemory;
 ```
 
-### 3.4 Activity Memcpy (Memory Copy Record)
+### 4.4 Activity Memcpy (Memory Copy Record)
 
-Records memory copy operations between the host and the device. They correspond to the memory copy APIs of the CANN Runtime layer, such as `aclrtMemcpy` and `aclrtMemcpyAsync`.
+Records memory copy operations between the host and the device. These operations correspond to the memory copy APIs of the CANN Runtime layer, such as `aclrtMemcpy` and `aclrtMemcpyAsync`.
 
 ```c
 typedef struct {
@@ -108,9 +197,9 @@ typedef struct {
 } msptiActivityMemcpy;
 ```
 
-### 3.5 Activity Memset (Memory Set Record)
+### 4.5 Activity Memset (Memory Set Record)
 
-Records memory set operations. They correspond to the memory set APIs of the CANN Runtime layer, such as `aclrtMemset` and `aclrtMemsetAsync`.
+Records memory set operations. These operations correspond to the memory set APIs of the CANN Runtime layer, such as `aclrtMemset` and `aclrtMemsetAsync`.
 
 ```c
 typedef struct {
@@ -126,7 +215,11 @@ typedef struct {
 } msptiActivityMemset;
 ```
 
-### 3.6 Activity HCCL (Communication Operation Record)
+### 4.6 Activity HCCL (Communication Operation Record, Deprecated)
+
+> [!WARNING]
+>
+> `MSPTI_ACTIVITY_KIND_HCCL` is deprecated and retained only for compatibility with earlier versions. In new code, use `MSPTI_ACTIVITY_KIND_COMMUNICATION`, which corresponds to the `msptiActivityCommunication` structure and provides more complete communication operator information.
 
 ```c
 typedef struct {
@@ -140,7 +233,7 @@ typedef struct {
 } msptiActivityHccl;
 ```
 
-### 3.7 Activity Communication (Communication Operator Record)
+### 4.7 Activity Communication (Communication Operator Record)
 
 ```c
 typedef struct {
@@ -157,7 +250,7 @@ typedef struct {
 } msptiActivityCommunication;
 ```
 
-### 3.8 Activity Marker (User Marker Record)
+### 4.8 Activity Marker (User Marker Record)
 
 ```c
 typedef struct {
@@ -168,11 +261,11 @@ typedef struct {
     uint64_t id;                         // Marker ID
     msptiObjectId objectId;              // Object ID
     const char *name;                    // Marker name
-    const char *domain;                  // Name of the domain it belongs to
+    const char *domain;                  // Name of the domain to which the marker belongs
 } msptiActivityMarker;
 ```
 
-### 3.9 Activity External Correlation (External Correlation Record)
+### 4.9 Activity External Correlation (External Correlation Record)
 
 ```c
 typedef struct {
@@ -183,13 +276,13 @@ typedef struct {
 } msptiActivityExternalCorrelation;
 ```
 
-### 3.10 Activity Overhead (msPTI Overhead Record)
+### 4.10 Activity Overhead (msPTI Overhead Record)
 
 Records the additional overhead that msPTI itself generates while collecting data. Use it to evaluate the performance impact of profiling on services. It currently covers the following phases:
 
-- `MSPTI_ACTIVITY_OVERHEAD_MSPTI_RESOURCE`: creation and destruction of msPTI internal resources (enabling or disabling collection tasks)
-- `MSPTI_ACTIVITY_OVERHEAD_ACTIVITY_BUFFER_REQUEST`: Activity Buffer requests (the time taken to invoke the Request callback)
-- `MSPTI_ACTIVITY_OVERHEAD_ACTIVITY_BUFFER_FLUSH`: Activity Buffer flushes (the time taken to invoke the Complete callback)
+- `MSPTI_ACTIVITY_OVERHEAD_MSPTI_RESOURCE`: Creation and destruction of msPTI internal resources (enabling or disabling collection tasks).
+- `MSPTI_ACTIVITY_OVERHEAD_ACTIVITY_BUFFER_REQUEST`: Activity Buffer requests (the time taken to invoke the Request callback).
+- `MSPTI_ACTIVITY_OVERHEAD_ACTIVITY_BUFFER_FLUSH`: Activity Buffer flushes (the time taken to invoke the Complete callback).
 
 ```c
 typedef struct {
@@ -204,16 +297,16 @@ typedef struct {
 } msptiActivityOverhead;
 ```
 
-After you enable `MSPTI_ACTIVITY_KIND_OVERHEAD`, each time you request or flush an Activity Buffer or enable or disable a profiling task,
+After you enable `MSPTI_ACTIVITY_KIND_OVERHEAD`, each time you request or flush an Activity Buffer, or enable or disable a profiling task,
 msPTI automatically records an overhead record and returns it to you through the CompleteFunc callback.
 
 ---
 
-## 4. API Function Reference
+## 5. API Function Reference
 
-### 4.1 Lifecycle Functions
+### 5.1 Lifecycle Functions
 
-#### 4.1.1 `msptiActivityRegisterCallbacks`
+#### 5.1.1 `msptiActivityRegisterCallbacks`
 
 Registers the Activity Buffer callbacks. You must call this function before enabling any Activity Kind.
 
@@ -224,8 +317,9 @@ msptiResult msptiActivityRegisterCallbacks(
 ```
 
 - `funcBufferRequested`: Callback invoked when msPTI requests an empty buffer. In this callback, you can allocate memory or return a buffer that has been fully consumed.
-- `funcBufferCompleted`: Callback invoked when msPTI returns a buffer filled with data. Parse the data in this callback.
+- `funcBufferCompleted`: Callback invoked when msPTI delivers a buffer that can be read, and the buffer is not necessarily full. Parse the data in this callback.
 - If either parameter is NULL, the function returns `MSPTI_ERROR_INVALID_PARAMETER`.
+- Registering the callbacks starts the internal ActivityManager thread. RequestFunc usually runs in the service thread that performs the first write or requests a new buffer, and CompleteFunc can run in an internal thread of msPTI or in the thread that calls `msptiActivityFlushAll`. Both callbacks must be thread-safe.
 
 **Callback Function Signatures:**
 
@@ -243,7 +337,7 @@ typedef void(*msptiBuffersCallbackCompleteFunc)(
     size_t validSize);   // [in] Number of valid data bytes
 ```
 
-#### 4.1.2 `msptiActivityEnable`/`msptiActivityDisable`
+#### 5.1.2 `msptiActivityEnable`/`msptiActivityDisable`
 
 Enables or disables Activity data collection for a specified type. You can call these functions multiple times to enable multiple types. By default, all types are disabled.
 
@@ -252,7 +346,7 @@ msptiResult msptiActivityEnable(msptiActivityKind kind);
 msptiResult msptiActivityDisable(msptiActivityKind kind);
 ```
 
-#### 4.1.3 `msptiActivityIsEnabled`
+#### 5.1.3 `msptiActivityIsEnabled`
 
 Queries whether Activity collection is enabled for a specified type.
 
@@ -260,11 +354,11 @@ Queries whether Activity collection is enabled for a specified type.
 bool msptiActivityIsEnabled(msptiActivityKind kind);
 ```
 
-### 4.2 Data Read Functions
+### 5.2 Data Read Functions
 
-#### 4.2.1 `msptiActivityGetNextRecord`
+#### 5.2.1 `msptiActivityGetNextRecord`
 
-Iterates through the Activity Records in a buffer. The function keeps no internal iteration state: for each buffer, pass NULL for `*record` on the first call, and then pass the pointer returned by the previous call. The position of the next record is derived from `*record`, so iterations over different buffers or in different threads can be interleaved.
+Iterates through the Activity Records in a buffer. The function keeps no internal iteration state: for each buffer, pass NULL for `*record` on the first call, and then pass the pointer returned by the previous call. The position of the next record is derived from `*record`. Therefore, iterations over different buffers or in different threads can be interleaved.
 
 ```c
 msptiResult msptiActivityGetNextRecord(
@@ -279,27 +373,31 @@ msptiResult msptiActivityGetNextRecord(
 - A return value of `MSPTI_ERROR_INVALID_KIND` indicates that the activity type of the record is invalid.
 - Check `record->kind` to determine the activity type, and then cast the record to the corresponding structure type.
 
-### 4.3 Buffer Flush Functions
+### 5.3 Buffer Flush Functions
 
-#### 4.3.1 `msptiActivityFlushAll`
+#### 5.3.1 `msptiActivityFlushAll`
 
-Forcefully flushes all Activity buffers and returns the data through the CompleteFunc callback. The buffers are returned even when they are not full.
-
-```c
-msptiResult msptiActivityFlushAll(uint32_t flag);  // Reserved parameter
-```
-
-#### 4.3.2 `msptiActivityFlushPeriod`
-
-Sets the interval for periodic flushes in milliseconds. Set it to 0 to disable periodic flushing.
+Delivers all Activity buffers on demand: the buffers that have reached the delivery threshold and are waiting for delivery, as well as the buffer that is being written. Even an incomplete buffer is returned through CompleteFunc. Call this function at the end of collection and before `msptiFinalize`/`msptiUnsubscribe`.
 
 ```c
-msptiResult msptiActivityFlushPeriod(uint32_t time);  // Time unit: ms
+msptiResult msptiActivityFlushAll(uint32_t flag);  // flag reserved parameter, any value has the same behavior
 ```
 
-### 4.4 Domain Marker Control Functions
+> [!NOTE]
+>
+> Do not call this interface concurrently from multiple threads, and do not run it concurrently with management interfaces such as `msptiSubscribe`/`msptiUnsubscribe`. Otherwise, buffers can be delivered repeatedly, or the internal state of msPTI can become abnormal. For details, see 2.6.
 
-#### 4.4.1 `msptiActivityEnableMarkerDomain`/`msptiActivityDisableMarkerDomain`
+#### 5.3.2 `msptiActivityFlushPeriod`
+
+Sets the interval of periodic flushing in milliseconds. msPTI delivers the buffers that have reached the delivery threshold at this interval. Set the interval to 0 to disable periodic flushing, which is disabled by default. After you enable periodic flushing, you can still call `msptiActivityFlushAll` to deliver data on demand.
+
+```c
+msptiResult msptiActivityFlushPeriod(uint32_t time);  // time unit: ms
+```
+
+### 5.4 Domain Marker Control Functions
+
+#### 5.4.1 `msptiActivityEnableMarkerDomain`/`msptiActivityDisableMarkerDomain`
 
 Dynamically enables or disables Marker collection for a specified domain by name. By default, all domains are enabled.
 
@@ -308,11 +406,11 @@ msptiResult msptiActivityEnableMarkerDomain(const char* name);
 msptiResult msptiActivityDisableMarkerDomain(const char* name);
 ```
 
-### 4.5 External Correlation Functions
+### 5.5 External Correlation Functions
 
-#### 4.5.1 `msptiActivityPushExternalCorrelationId`
+#### 5.5.1 `msptiActivityPushExternalCorrelationId`
 
-Pushes an external correlation ID for the calling thread to mark entry into an external API region. API Activity Records generated in this region are each preceded by an `EXTERNAL_CORRELATION` record.
+Pushes an external correlation ID for the calling thread to mark entry into an external API region. An API Activity Record generated in this region is preceded by an `EXTERNAL_CORRELATION` record.
 
 ```c
 msptiResult msptiActivityPushExternalCorrelationId(
@@ -320,7 +418,7 @@ msptiResult msptiActivityPushExternalCorrelationId(
     uint64_t id);                       // External correlation ID
 ```
 
-#### 4.5.2 `msptiActivityPopExternalCorrelationId`
+#### 5.5.2 `msptiActivityPopExternalCorrelationId`
 
 Pops the external correlation ID for the calling thread to mark exit from an external API region.
 
@@ -332,9 +430,9 @@ msptiResult msptiActivityPopExternalCorrelationId(
 
 ---
 
-## 5. Complete Usage Examples
+## 6. Complete Usage Examples
 
-### 5.1 Basic Data Collection
+### 6.1 Basic Data Collection
 
 The following example shows how to use the Activity API to collect activity data such as Kernel, API, Memcpy, and Memory:
 
@@ -345,7 +443,7 @@ The following example shows how to use the Activity API to collect activity data
 
 // Buffer request callback
 void UserBufferRequest(uint8_t **buffer, size_t *size, size_t *maxNumRecords) {
-    *size = 8 * 1024 * 1024;  // 8MB
+    *size = 8 * 1024 * 1024;  // 8 MB
     *buffer = (uint8_t*)malloc(*size);
     *maxNumRecords = 0;  // Fill as much as possible
 }
@@ -402,17 +500,17 @@ int main() {
     msptiActivityEnable(MSPTI_ACTIVITY_KIND_MEMCPY);
     msptiActivityEnable(MSPTI_ACTIVITY_KIND_MEMORY);
 
-    // 3. Run the business code (perform ACL computation and other operations here)
+    // 3. Run the service code (perform ACL computation and other operations here)
     // DoYourWork();
 
-    // 4. Forcefully flush all buffers
+    // 4. Deliver all buffers on demand (including the current buffer that is not full)
     msptiActivityFlushAll(0);
 
     return 0;
 }
 ```
 
-### 5.2 Correlation Analysis: Using `correlationId`
+### 6.2 Correlation Analysis: Using `correlationId`
 
 The following example uses `correlationId` to establish associations between API calls and Kernel execution:
 
@@ -456,7 +554,7 @@ void PrintCorrelationTrace() {
 }
 ```
 
-### 5.3 External Correlation IDs: Cross-Layer Call Chain Tracing
+### 6.3 External Correlation IDs: Cross-Layer Call Chain Tracing
 
 The following example uses the Push/Pop mechanism to associate calls at different layers:
 
@@ -491,7 +589,7 @@ void DoWork() {
 
 You must enable `MSPTI_ACTIVITY_KIND_EXTERNAL_CORRELATION` to collect external correlation records.
 
-### 5.4 Domain-Level Marker Control
+### 6.4 Domain-Level Marker Control
 
 The following example dynamically enables or disables Marker collection for a specified domain:
 
@@ -506,7 +604,7 @@ void DemoDomainControl() {
     // Create a domain
     mstxDomainHandle_t domain = mstxDomainCreateA("myDomain");
 
-    // The domain is enabled by default, and marker data is collected
+    // The domain is enabled by default. Therefore, marker data is collected
     uint64_t id1 = mstxDomainRangeStartA(domain, "range1", stream);
     mstxDomainRangeEnd(domain, id1);
 
@@ -525,38 +623,40 @@ void DemoDomainControl() {
 }
 ```
 
-### 5.5 HCCL Communication Data Collection
+### 6.5 Communication Data Collection (COMMUNICATION Recommended)
 
-The following example collects HCCL activity data in multi-device communication scenarios:
+The following example collects activity data in multi-device communication scenarios. Use `MSPTI_ACTIVITY_KIND_COMMUNICATION`, which is recommended. `MSPTI_ACTIVITY_KIND_HCCL` is deprecated. Therefore, do not use it in new code.
 
 ```cpp
 #include "mspti.h"
 
-void SetUpHcclCollection() {
+void SetUpCommunicationCollection() {
     msptiActivityRegisterCallbacks(UserBufferRequest, UserBufferComplete);
-    msptiActivityEnable(MSPTI_ACTIVITY_KIND_HCCL);
+    msptiActivityEnable(MSPTI_ACTIVITY_KIND_COMMUNICATION);
 }
 
-// Print HCCL records in CompleteFunc through ShowHcclInfo
-void ShowHcclInfo(msptiActivityHccl *hccl) {
-    printf("HCCL: %s, comm=%s, bandwidth=%.2f GB/s, start=%lu, end=%lu\n",
-           hccl->name, hccl->commName, hccl->bandWidth,
-           hccl->start, hccl->end);
+// Print communication records through ShowCommunicationInfo in CompleteFunc
+void ShowCommunicationInfo(msptiActivityCommunication *comm) {
+    printf("COMMUNICATION: %s, comm=%s, alg=%s, start=%lu, end=%lu\n",
+           comm->name, comm->commName, comm->algType,
+           comm->start, comm->end);
 }
 ```
 
+To be compatible with code of earlier versions, you can still use `MSPTI_ACTIVITY_KIND_HCCL` and `msptiActivityHccl` in a similar way. However, this Kind is deprecated. Therefore, do not use it in new code.
+
 ---
 
-## 6. Complete Sample References
+## 7. Complete Sample References
 
 See the following samples in the `samples/` directory:
 
 | Sample | Description |
 | --- | --- |
-| samples/mspti_activity/ | Basic Activity API usage: collecting Kernel, Memory, API, and Memcpy data |
-| samples/mspti_correlation/ | Uses correlationId to associate APIs with Kernels. |
-| samples/mspti_external_correlation/ | External correlation ID Push/Pop usage |
-| samples/mspti_hccl_activity/ | HCCL communication data collection |
-| samples/mspti_mstx_activity_domain/ | Domain-level Marker collection control |
+| `samples/mspti_activity/` | Basic Activity API usage: collecting Kernel, Memory, API, and Memcpy data |
+| `samples/mspti_correlation/` | Associating APIs with Kernels through `correlationId` |
+| `samples/mspti_external_correlation/` | Push/Pop usage of external correlation IDs |
+| `samples/mspti_hccl_activity/` | Deprecated `MSPTI_ACTIVITY_KIND_HCCL` usage for compatibility reference only, with `MSPTI_ACTIVITY_KIND_COMMUNICATION` recommended for new code |
+| `samples/mspti_mstx_activity_domain/` | Domain-level Marker collection control |
 
 For details, see [msPTI Sample Descriptions](../../../samples/README.md).

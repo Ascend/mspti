@@ -55,6 +55,10 @@ For detailed instructions on using the tools, see the [msPTI User Guide](./docs/
 
 Typical problem scenarios help you understand and master the tools. See [msPTI Typical Use Cases](docs/en/best_practices/basic_cases.md).
 
+## ❓ FAQ
+
+For frequently asked questions and solutions, see [msPTI FAQ](./docs/en/support/faq.md).
+
 ## 📚 API Reference
 
 The API reference covers two types of interfaces: C APIs and Python APIs. See [C API Reference](./docs/en/api_reference/c_api/README.md) and [Python API Reference](./docs/en/api_reference/python_api/README.md).
@@ -64,7 +68,7 @@ The API reference covers two types of interfaces: C APIs and Python APIs. See [C
 To improve documentation search efficiency, we provide multiple efficient search methods:
 
 🔹 [AI Q&A (DeepWiki)](https://deepwiki.com/mindstudio-docs/master): Natural language Q&A to quickly grasp the project architecture and module relationships<br>
-🔹 [AI Q&A (ZRead)](https://zread.ai/mindstudio-docs/master): Better Chinese Q&A experience for precisely locating feature usage and details<br>
+🔹 [AI Q&A (ZRead)](https://zread.ai/Ascend/mspti): Better Chinese Q&A experience for precisely locating feature usage and details<br>
 🔹 [Precise Search (ReadTheDocs)](https://mindstudio-docs-master.readthedocs.io): Full-text keyword search that takes you directly to APIs, parameters, error messages, and more<br>
 
 ## 🛠️ Contribution Guide

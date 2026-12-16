@@ -54,4 +54,10 @@ msptiResult msptiPmSamplingGetCounterDataSize(msptiPmSamplingGetCounterDataSizeP
 
 ## Returns<a name="section16621124213476"></a>
 
-`MSPTI_SUCCESS` indicates that the operation is successful. `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is a null pointer or a field is invalid, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_NOT_ENABLED` is returned when `pPmSamplingObject` is invalid, indicating that the operation fails.
+- `MSPTI_SUCCESS` indicates that the operation is successful.
+- `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is a null pointer or a field is invalid, when the metric count does not match the count configured for the session, or when the image size derived from `maxSamples` exceeds the 512 MB single-image budget.
+- `MSPTI_ERROR_PARAMETER_SIZE_NOT_SUFFICIENT` is returned when `params.structSize` does not cover all fields of the current version.
+- `MSPTI_ERROR_PM_SAMPLING_NOT_ENABLED` is returned when `pPmSamplingObject` is invalid.
+- `MSPTI_ERROR_INVALID_OPERATION` is returned when the session has not yet configured a metric set through `SetConfig`.
+- `MSPTI_ERROR_PM_SAMPLING_INVALID_METRIC` is returned when a metric ID is out of range, is duplicated, or is inconsistent with the members of the metric set configured for the session.
+- `MSPTI_ERROR_INNER` is returned when an internal error occurs.

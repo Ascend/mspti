@@ -29,7 +29,7 @@
 
 Configures the metric set, sampling interval, and hardware buffer of a PM sampling session.
 
-This API can be called in the Created, Configured, or Stopped state; calling it in the Running state returns `MSPTI_ERROR_PM_SAMPLING_INVALID_STATE`. Reconfiguring a Stopped session clears its pending sample queue, since the metric set may change and old samples do not match the new entry layout.
+This API can be called in the Created, Configured, or Stopped state. Calling it in the Running state returns `MSPTI_ERROR_INVALID_OPERATION`. Reconfiguring a Stopped session clears its pending sample queue, since the metric set may change and old samples do not match the new entry layout.
 
 ## Function Prototype<a name="section1121883194711"></a>
 
@@ -56,4 +56,10 @@ msptiResult msptiPmSamplingSetConfig(msptiPmSamplingSetConfigParams *params)
 
 ## Returns<a name="section16621124213476"></a>
 
-`MSPTI_SUCCESS` indicates that the operation is successful. `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is a null pointer or a field is invalid, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_NOT_ENABLED` is returned when `pPmSamplingObject` is invalid, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_INVALID_STATE` is returned when the session is in the Running state, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_INVALID_METRIC` is returned when a metric ID is out of range, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_UNSUPPORTED_METRIC` is returned when a metric is unavailable on the current chip model, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_SAMPLING_INTERVAL_INVALID` is returned when the sampling interval is out of [1ms, 1s], indicating that the operation fails.
+- `MSPTI_SUCCESS` indicates success.
+- `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is null or a field is invalid, including a metric count exceeding the upper limit `MSPTI_PM_SAMPLING_METRIC_ID_COUNT`, a sampling interval outside the range [1ms, 1s], or an invalid trigger mode or queue-full append mode.
+- `MSPTI_ERROR_PARAMETER_SIZE_NOT_SUFFICIENT` is returned when `params.structSize` does not cover all fields of the current version.
+- `MSPTI_ERROR_PM_SAMPLING_NOT_ENABLED` is returned when `pPmSamplingObject` is invalid.
+- `MSPTI_ERROR_INVALID_OPERATION` is returned when the session is in the Running state.
+- `MSPTI_ERROR_PM_SAMPLING_INVALID_METRIC` is returned when a metric ID is out of range, is duplicated, or cannot be collected on the current chip model.
+- `MSPTI_ERROR_INNER` is returned when an internal error occurs.

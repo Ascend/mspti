@@ -51,4 +51,9 @@ msptiResult msptiPmSamplingEnable(msptiPmSamplingEnableParams *params)
 
 ## Returns<a name="section16621124213476"></a>
 
-`MSPTI_SUCCESS` indicates that the operation is successful. `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is a null pointer or a field is invalid, indicating that the operation fails. `MSPTI_ERROR_DEVICE_OFFLINE` is returned when the target device is offline, indicating that the operation fails. `MSPTI_ERROR_PM_SAMPLING_ALREADY_ENABLED` is returned when a PM sampling session already exists on the device, indicating that the operation fails.
+- `MSPTI_SUCCESS` is returned, indicating that the operation is successful.
+- `MSPTI_ERROR_INVALID_PARAMETER` is returned when `params` is a null pointer or a field is invalid.
+- `MSPTI_ERROR_PARAMETER_SIZE_NOT_SUFFICIENT` is returned when `params.structSize` does not cover all fields of the current version.
+- `MSPTI_ERROR_DEVICE_OFFLINE` is returned when the target device is offline.
+- `MSPTI_ERROR_PM_SAMPLING_ALREADY_ENABLED` is returned when a PM sampling session already exists on the device.
+- `MSPTI_ERROR_INNER` is returned when an internal error occurs.

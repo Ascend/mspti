@@ -2,6 +2,10 @@
 
 msptiActivityMarker is the structure corresponding to the Activity Record type [MSPTI\_ACTIVITY\_KIND\_MARKER](msptiActivityKind.md). It is defined as follows:
 
+> [!NOTE]
+>
+> Adding markers incurs additional overhead, and the amount of overhead depends on the number of markers. Therefore, you are advised to add markers only at key positions during model execution and to keep the number of markers low to avoid excessive overhead and performance degradation.
+
 ```cpp
 typedef struct PACKED_ALIGNMENT {
     msptiActivityKind kind; // Activity Record type MSPTI_ACTIVITY_KIND_MARKER

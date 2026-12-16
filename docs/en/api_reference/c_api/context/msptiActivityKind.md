@@ -10,7 +10,7 @@ typedef enum {
     MSPTI_ACTIVITY_KIND_MARKER = 1, // Activity record type of the MSPTI dotting capability (marking the instantaneous moment). The maximum number of dots is the maximum value of uint32_t. The msptiActivityMarker structure is invoked.
     MSPTI_ACTIVITY_KIND_KERNEL = 2, // Activity record type for collecting information about computing operators in the aclnn scenario. The msptiActivityKernel structure is invoked.
     MSPTI_ACTIVITY_KIND_API = 3, // Activity record type for collecting information about the aclnn component in the aclnn scenario. The msptiActivityApi structure is invoked.
-    MSPTI_ACTIVITY_KIND_HCCL = 4, // Activity record type for collecting information about the HCCL communication operator. The msptiActivityHccl structure is invoked.
+    MSPTI_ACTIVITY_KIND_HCCL = 4, // Deprecated. Activity record type for collecting information about the HCCL communication operator. The msptiActivityHccl structure is invoked. Use MSPTI_ACTIVITY_KIND_COMMUNICATION instead.
     MSPTI_ACTIVITY_KIND_MEMORY = 5, // Memory request (allocation or release). The msptiActivityMemory structure is invoked.
     MSPTI_ACTIVITY_KIND_MEMSET = 6, // Memory setting. The msptiActivityMemset structure is invoked.
     MSPTI_ACTIVITY_KIND_MEMCPY = 7, // Memory copy. The msptiActivityMemcpy structure is invoked.
@@ -24,3 +24,7 @@ typedef enum {
     MSPTI_ACTIVITY_KIND_FORCE_INT = 0x7fffffff
 } msptiActivityKind;
 ```
+
+> [!WARNING]
+>
+> `MSPTI_ACTIVITY_KIND_HCCL` is deprecated and retained only for compatibility with earlier versions. For new code, use `MSPTI_ACTIVITY_KIND_COMMUNICATION`. The corresponding structure is [msptiActivityCommunication](msptiActivityCommunication.md), which provides more complete information about communication operators.

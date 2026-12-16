@@ -37,12 +37,12 @@ Start/Stop can be executed repeatedly; samples of multiple windows accumulate in
 | 3 | `MSPTI_PM_SAMPLING_METRIC_ID_AICUBE_UTIL` | AI Cube utilization | % |
 | 4 | `MSPTI_PM_SAMPLING_METRIC_ID_HBM_BW_UTIL` | HBM bandwidth utilization | % |
 | 5 | `MSPTI_PM_SAMPLING_METRIC_ID_HBM_MEM_UTIL` | HBM memory utilization (used capacity / total capacity) | % |
-| 6 | `MSPTI_PM_SAMPLING_METRIC_ID_HCCS_TX_BW` | HCCS transmit bandwidth (per link) | bytes/s |
-| 7 | `MSPTI_PM_SAMPLING_METRIC_ID_HCCS_RX_BW` | HCCS receive bandwidth (per link) | bytes/s |
-| 8 | `MSPTI_PM_SAMPLING_METRIC_ID_PCIE_TX_BW` | PCIe transmit bandwidth | bytes/s |
-| 9 | `MSPTI_PM_SAMPLING_METRIC_ID_PCIE_RX_BW` | PCIe receive bandwidth | bytes/s |
-| 10 | `MSPTI_PM_SAMPLING_METRIC_ID_ROCE_TX_BW` | RoCE transmit bandwidth | bytes/s |
-| 11 | `MSPTI_PM_SAMPLING_METRIC_ID_ROCE_RX_BW` | RoCE receive bandwidth | bytes/s |
+| 6 | `MSPTI_PM_SAMPLING_METRIC_ID_HCCS_TX_BW` | HCCS transmit bandwidth (per link) | Byte/s |
+| 7 | `MSPTI_PM_SAMPLING_METRIC_ID_HCCS_RX_BW` | HCCS receive bandwidth (per link) | Byte/s |
+| 8 | `MSPTI_PM_SAMPLING_METRIC_ID_PCIE_TX_BW` | PCIe transmit bandwidth | Byte/s |
+| 9 | `MSPTI_PM_SAMPLING_METRIC_ID_PCIE_RX_BW` | PCIe receive bandwidth | Byte/s |
+| 10 | `MSPTI_PM_SAMPLING_METRIC_ID_ROCE_TX_BW` | RoCE transmit bandwidth | Byte/s |
+| 11 | `MSPTI_PM_SAMPLING_METRIC_ID_ROCE_RX_BW` | RoCE receive bandwidth | Byte/s |
 | 12 | `MSPTI_PM_SAMPLING_METRIC_ID_POWER` | Power consumption | W |
 | 13 | `MSPTI_PM_SAMPLING_METRIC_ID_TEMPERATURE` | Temperature | degrees Celsius |
 | 14 | `MSPTI_PM_SAMPLING_METRIC_ID_AICORE_FREQ` | Current AI Core frequency | MHz |
@@ -71,7 +71,7 @@ typedef struct
     char shortName[64];                     // Metric short name, e.g. "power", "hccs_tx_bw"
     msptiPmSamplingMetricGroup metricGroup; // Metric group
     msptiPmSamplingMetricDataType dataType; // Data type
-    char unit[32];                          // Unit string of the value, e.g. "bytes/s", "%", "W"
+    char unit[32];                          // Unit string of the value, e.g. "Byte/s", "%", "W"
     bool available;                         // Whether the metric is available on the current chip model
 } msptiPmSamplingMetricProperties;
 ```
@@ -91,7 +91,7 @@ The values of metricGroup and dataType are as follows:
 | --- | --- | --- |
 | 0 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_RATIO` | Dimensionless ratio |
 | 1 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_PERCENT` | Percentage |
-| 2 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_THROUGHPUT` | Throughput (bytes/s) |
+| 2 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_THROUGHPUT` | Throughput (Byte/s) |
 | 3 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_POWER` | Power (W) |
 | 4 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_TEMPERATURE` | Temperature (°C) |
 | 5 | `MSPTI_PM_SAMPLING_METRIC_DATA_TYPE_FREQUENCY` | Frequency (MHz) |
@@ -122,7 +122,7 @@ A session object has an implicit state machine: **Created → Configured → Run
 | API | Created | Configured | Running | Stopped |
 | --- | :-: | :-: | :-: | :-: |
 | msptiPmSamplingSetConfig | √ | √ | × | √ (clears the sample queue) |
-| msptiPmSamplingStart | × | √ | √ (idempotent) | √ |
+| msptiPmSamplingStart | × | √ | × | √ |
 | msptiPmSamplingStop | × | × | √ | × |
 | msptiPmSamplingDecodeData | × | × | √ | √ |
 | msptiPmSamplingDisable | √ | √ | √ (internally stops first) | √ |
@@ -180,7 +180,7 @@ msptiResult msptiPmSamplingSetConfig(msptiPmSamplingSetConfigParams *params);
 
 #### 5.2.2 msptiPmSamplingStart / msptiPmSamplingStop
 
-Starts/ends the sampling window. Repeated Start calls in the Running state are idempotent; Stop keeps the object, configuration, and already-collected samples, so the session can be restarted or decoded. Start/Stop can be executed repeatedly, and samples of multiple windows accumulate in the same session.
+Starts/ends the sampling window. Repeated Start calls in the Running state return `MSPTI_ERROR_INVALID_OPERATION`. Stop keeps the object, configuration, and already-collected samples. Therefore, the session can be started again or decoded. Start/Stop can be called repeatedly, and samples from multiple windows accumulate in the same session.
 
 ```c
 msptiResult msptiPmSamplingStart(msptiPmSamplingStartParams *params);
@@ -285,7 +285,7 @@ msptiResult msptiPmSamplingDecodeData(msptiPmSamplingDecodeDataParams *params);
 - `params.pCounterDataImage`/`params.counterDataImageSize`: The initialized image and its size in bytes.
 - `params.pOverflow`: [out] Whether the queue dropped samples due to overflow since the last decode; the flag is cleared upon reading.
 - `params.pDecodeStopReason`: [out] Reason why decoding stopped; `MSPTI_PM_SAMPLING_DECODE_STOP_REASON_COUNTER_DATA_FULL` when the image is full, `MSPTI_PM_SAMPLING_DECODE_STOP_REASON_END_OF_RECORDS` when the queue is drained.
-- Returns `MSPTI_ERROR_PM_SAMPLING_BUFFER_OVERFLOW` when the image capacity is insufficient; samples in the queue are not lost in this case, adjust the capacity and decode again.
+- Returns `MSPTI_ERROR_PM_SAMPLING_BUFFER_OVERFLOW` when the image capacity is insufficient. In this case, the batch of samples already taken from the queue is discarded and is not rolled back. Therefore, you cannot recover those samples by retrying after you adjust the capacity.
 
 #### 5.4.5 msptiPmSamplingGetSampleInfo
 
