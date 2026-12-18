@@ -44,18 +44,14 @@
 
 > [!NOTE]
 >
-> 为安全使用本接口，推荐在任意已订阅 CANN API 的 MSPTI_API_EXIT 回调点调用。<br>
-> 若在非回调点的普通代码中调用，调用方必须自行确保以下前提条件已满足：<br>
+> - 为安全使用本接口，推荐在任意已订阅 CANN API 的 MSPTI_API_EXIT 回调点调用。
+> - 若在非回调点的普通代码中调用，调用方必须自行确保以下前提条件已满足：
 >
-> - 完成所需的 CANN 同步。
-> - 刷新 Activity 缓冲区并等待处理完成（调用 `msptiActivityFlushAll` 并等待 `msptiBuffersCallbackCompleteFunc` 回调结束）。
+>   - 完成所需的 CANN 同步。
+>   - 刷新 Activity 缓冲区并等待处理完成（调用 `msptiActivityFlushAll` 并等待 `msptiBuffersCallbackCompleteFunc` 回调结束）。
 >
-> 本接口本身不处理 Activity 缓冲区，需由调用方预先处理。<br>
-> 在 MSPTI_API_ENTER 回调点调用时，当前API仍会执行完毕，但其配对的 EXIT 回调将被丢弃。
-
-> [!WARNING]
->
-> 严禁在 msPTI 的缓冲区回调函数（`msptiBuffersCallbackRequestFunc` 或 `msptiBuffersCallbackCompleteFunc`）中调用任何 msPTI 接口（包括本接口，以及 `msptiSubscribe`、`msptiUnsubscribe`、`msptiActivityEnable`、`msptiActivityDisable`、`msptiActivityRegisterCallbacks`、`msptiActivityFlushAll`等接口）。原因：卸载过程持有锁并停止工作线程，若在处理缓冲区的线程上再次调用任何 msPTI 接口（仅 `msptiActivityGetNextRecord` 除外），易导致死锁或进程异常。
+> - 本接口本身不处理 Activity 缓冲区，需由调用方预先处理。
+> - 在 MSPTI_API_ENTER 回调点调用时，当前API仍会执行完毕，但其配对的 EXIT 回调将被丢弃。
 
 ## 函数原型<a name="section1121883194712"></a>
 
@@ -71,3 +67,7 @@ msptiResult msptiFinalize(void)
 
 - 返回 `MSPTI_SUCCESS` 表示成功，包括无会话运行时的重复调用场景。
 - 返回 `MSPTI_ERROR_INNER` 表示某一步执行失败（例如设备侧任务停止失败）。
+
+## 约束说明
+
+严禁在 msPTI 的缓冲区回调函数（`msptiBuffersCallbackRequestFunc` 或 `msptiBuffersCallbackCompleteFunc`）中调用任何 msPTI 接口（包括本接口，以及 `msptiSubscribe`、`msptiUnsubscribe`、`msptiActivityEnable`、`msptiActivityDisable`、`msptiActivityRegisterCallbacks`、`msptiActivityFlushAll`等接口）。原因：卸载过程持有锁并停止工作线程，若在处理缓冲区的线程上再次调用任何 msPTI 接口（仅 `msptiActivityGetNextRecord` 除外），易导致死锁或进程异常。

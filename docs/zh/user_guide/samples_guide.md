@@ -77,26 +77,21 @@
 
 下表为当前提供的样例介绍：
 
-- Callback API
+| 样例目录                                                     | 接口类型            | 适用场景                           | 说明                                                         |
+| ------------------------------------------------------------ | ------------------- | ---------------------------------- | ------------------------------------------------------------ |
+| [pm_sampling](../../../samples/pm_sampling)                  | PM Sampling API     | 全部可用指标的采样及镜像读取       | 演示查询指标、创建和配置会话、镜像解码、逐实例展示及停止后排空。 |
+| [callback_domain](../../../samples/callback_domain)          | Callback API        | Runtime API 回调拦截与前后处理     | 演示通过 `msptiEnableDomain` 订阅指定 domain，并在 API 调用前后执行回调逻辑。 |
+| [callback_finalize](../../../samples/callback_finalize)      | Callback API        | 采集会话的卸载与新会话启动         | 演示调用 `msptiFinalize` 卸载 MSPTI 后进程继续运行、回调停止分发，以及再次开启会话时恢复采集。 |
+| [callback_mstx](../../../samples/callback_mstx)              | Callback API + MSTX | Launch Kernel 路径打点与上下文透传 | 演示 Callback 与 MSTX 联合采集，以及通过 `userdata` 透传配置或运行参数。 |
+| [mspti_activity](../../../samples/mspti_activity)            | Activity API        | 基础活动数据采集与缓冲区处理       | 演示 Kernel、Memory 等活动数据采集流程，以及 Activity Buffer 的申请、消费与管理。 |
+| [mspti_correlation](../../../samples/mspti_correlation)      | Activity API        | API 下发与 Kernel 执行关联分析     | 演示利用 `correlationId` 建立 Runtime API 与 Kernel 执行记录之间的关联关系。 |
+| [mspti_external_correlation](../../../samples/mspti_external_correlation) | Activity API        | 跨层调用链路关联分析               | 演示外部关联 ID 的压栈与出栈机制，用于串联不同层级的调用关系。 |
+| [mspti_hccl_activity](../../../samples/mspti_hccl_activity)  | Activity API        | HCCL 通信行为采集与分析            | 演示开启 HCCL 相关活动采集并获取通信算子数据。               |
+| [mspti_mstx_activity_domain](../../../samples/mspti_mstx_activity_domain) | Activity API + MSTX | 域级打点采集控制                   | 演示按 `mstxDomain` 动态启停打点采集，以控制采集范围和性能开销。 |
+| [python_monitor](../../../samples/python_monitor)            | Python API          | Python 场景下的计算与通信耗时采集  | 演示使用 `KernelMonitor` 和 `CommunicationMonitor` 获取计算算子与通信算子的耗时数据。 |
+| [python_mstx_monitor](../../../samples/python_mstx_monitor)  | Python API + MSTX   | Python 场景下的自定义打点分析      | 演示使用 `MstxMonitor` 采集指定算子或代码段的打点耗时。      |
 
-  | 样例                                             | 说明                                                         |
-  | ------------------------------------------------ | ------------------------------------------------------------ |
-  | [callback_domain](../../../samples/callback_domain) | 1. 展示Callback API功能，可以通过msptiEnableDomain，在runtime API的前后执行Callback操作。 |
-  | [callback_mstx](../../../samples/callback_mstx)     | 1. 展示Callback与msTX接口相结合功能，使用Callback API和msTX打点功能，在runtime的Launch Kernel前后打点，采集算子数据。<br/> 2. 演示Callback中userdata用法，用户可以通过userdata透传配置或者部分运行参数。 |
+## 补充说明
 
-- Activity API
-
-  | 样例                                                         | 说明                                                         |
-  | ------------------------------------------------------------ | ------------------------------------------------------------ |
-  | [mspti_activity](../../../samples/mspti_activity)               | 1. 展示Activity API接口的基本功能，样例展示如何采集Kernel和Memory等数据。<br/> 2. 演示Activity API的基本运行，讲述Activity API的基本使用，包括Activity Buffer内存分配、Buffer消费等逻辑。 |
-  | [mspti_correlation](../../../samples/mspti_correlation)         | 1. 展示Activity API接口的基本功能，展示如何通过correlationId字段将API和Kernel数据做关联。<br/> 2. 演示runtime API下发与Kernel实际执行数据的关联，关联后可以将算子的下发和执行一一对应，方便分析性能瓶颈。 |
-  | [mspti_external_correlation](../../../samples/mspti_external_correlation) | 1. 展示msPTI External Correlation功能。<br/>2. 演示msptiActivityPopExternalCorrelationId和msptiActivityPushExternalCorrelationId两个接口的使用方法，用户可以通过接口将各种API关联到一起，方便回溯函数的调用栈。 |
-  | [mspti_hccl_activity](../../../samples/mspti_hccl_activity)     | 1. 展示Activity API接口的基本功能，样例展示如何通过Hccl开关采集通信数据。<br/>2. 该样例使用的MSPTI_ACTIVITY_KIND_HCCL已废弃，仅用于兼容性参考；新代码请使用MSPTI_ACTIVITY_KIND_COMMUNICATION或Python CommunicationMonitor。 |
-  | [mspti_mstx_activity_domain](../../../samples/mspti_mstx_activity_domain) | 1. 展示msPTI控制mstxDomain功能，通过开关控制打点数据是否采集。<br/> 2. 用户可以通过msPTI开关实时开关采集打点，减小性能损耗。 |
-
-- Python API
-
-  | 样例                                                     | 说明                                                         |
-  | -------------------------------------------------------- | ------------------------------------------------------------ |
-  | [python_monitor](../../../samples/python_monitor)           | 1.展示Monitor基本使用方式，通过KernelMonitor、CommunicationMonitor获取计算算子和通信算子的耗时。 |
-  | [python_mstx_monitor](../../../samples/python_mstx_monitor) | 1. 展示MstxMonitor基本使用方式，用户可以通过Mstx打点采集对应算子（如matmul）耗时。 |
+- [`common`](../../../samples/common) 为样例公共头文件目录，不是独立可运行样例。
+- Python 样例额外依赖 PyTorch 和 `torch_npu` 插件。

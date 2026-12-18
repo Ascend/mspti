@@ -44,18 +44,14 @@ Calling this API performs the following cleanup operations:
 
 > [!NOTE]
 >
-> To use this API safely, you are advised to call it at any `MSPTI_API_EXIT` callback point for which CANN APIs have been subscribed.<br>
-> If you call it in ordinary code that is not at a callback point, you must ensure that the following prerequisites are met:<br>
+> - To use this API safely, you are advised to call it at any `MSPTI_API_EXIT` callback point for which CANN APIs have been subscribed.
+> - If you call it in ordinary code that is not at a callback point, you must ensure that the following prerequisites are met:
 >
-> - Required CANN synchronization is complete.
-> - Activity buffers are flushed and processing is complete (call `msptiActivityFlushAll` and wait for the `msptiBuffersCallbackCompleteFunc` callback to finish).
+>   - Required CANN synchronization is complete.
+>   - Activity buffers are flushed and processing is complete (call `msptiActivityFlushAll` and wait for the `msptiBuffersCallbackCompleteFunc` callback to finish).
 >
-> This API does not process Activity buffers itself. You must process them in advance.<br>
-> When you call this API at an `MSPTI_API_ENTER` callback point, the current API still runs to completion, but its paired EXIT callback is discarded.<br>
-
-> [!WARNING]
->
-> Never call any msPTI API (including this API, as well as `msptiSubscribe`, `msptiUnsubscribe`, `msptiActivityEnable`, `msptiActivityDisable`, `msptiActivityRegisterCallbacks`, `msptiActivityFlushAll`, and other APIs) in the msPTI buffer callback functions (`msptiBuffersCallbackRequestFunc` or `msptiBuffersCallbackCompleteFunc`). The unload process holds a lock and stops worker threads. Therefore, if you call any msPTI API again on the thread that processes buffers (with the sole exception of `msptiActivityGetNextRecord`), you are likely to cause a deadlock or a process exception.
+> - This API does not process Activity buffers itself. You must process them in advance.
+> - When you call this API at an `MSPTI_API_ENTER` callback point, the current API still runs to completion, but its paired EXIT callback is discarded.
 
 ## Function Prototype<a name="section1121883194712"></a>
 
@@ -71,3 +67,7 @@ None.
 
 - `MSPTI_SUCCESS` indicates success, including repeated calls when no session is running.
 - `MSPTI_ERROR_INNER` indicates that a step failed to execute (for example, the device-side task failed to stop).
+
+## Constraints
+
+Never call any msPTI API (including this API, as well as `msptiSubscribe`, `msptiUnsubscribe`, `msptiActivityEnable`, `msptiActivityDisable`, `msptiActivityRegisterCallbacks`, `msptiActivityFlushAll`, and other APIs) in the msPTI buffer callback functions (`msptiBuffersCallbackRequestFunc` or `msptiBuffersCallbackCompleteFunc`). The unload process holds a lock and stops worker threads. Therefore, if you call any msPTI API again on the thread that processes buffers (with the sole exception of `msptiActivityGetNextRecord`), you are likely to cause a deadlock or a process exception.
