@@ -23,6 +23,7 @@
 
 constexpr int64_t SUPPORT_SYSCNT_DRV_VERSION = 0x071905;
 constexpr uint32_t HOST_ID = 64;
+constexpr uint32_t MAX_DEV_NUM = 64;
 constexpr uint32_t MSTONS = 1000000;
 constexpr uint32_t MARK_MAX_CACHE_NUM = std::numeric_limits<uint32_t>::max();
 constexpr uint32_t MAX_MARK_MSG_LEN = std::numeric_limits<uint8_t>::max();

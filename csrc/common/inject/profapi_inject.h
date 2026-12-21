@@ -18,6 +18,7 @@
 #ifndef MSPTI_COMMON_INJECT_PROFAPI_INJECT_H
 #define MSPTI_COMMON_INJECT_PROFAPI_INJECT_H
 
+#include "csrc/common/config.h"
 #include "csrc/common/inject/inject_base.h"
 #include "csrc/include/mspti_result.h"
 
@@ -45,7 +46,6 @@ enum ProfilerCallbackType
 #define MSPROF_DATA_HEAD_MAGIC_NUM 0x5a5a
 #define MSPROF_EVENT_FLAG 0xFFFFFFFFFFFFFFFFULL
 #define PROF_INVALID_MODE_ID 0xFFFFFFFFUL
-#define MAX_DEV_NUM 64
 
 #define PROF_ACL_API 0x00000001ULL
 #define PROF_TASK_TIME 0x00000800ULL

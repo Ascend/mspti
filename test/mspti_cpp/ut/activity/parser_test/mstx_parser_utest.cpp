@@ -230,10 +230,9 @@ TEST_F(MstxParserUtest, ReportMarkDataToActivityWillReturnAndNotRecordDataWhenIn
 
 TEST_F(MstxParserUtest, ReportMarkDataToActivityWillRecordDataWhenInputValidStepStrace)
 {
-    std::unique_ptr<Mspti::Common::DevTimeInfo> dev_ptr = nullptr;
-    Mspti::Common::MsptiMakeUniquePtr(dev_ptr);
-    ASSERT_NE(nullptr, dev_ptr);
-    Mspti::Common::ContextManager::GetInstance()->devTimeInfo_[0] = std::move(dev_ptr);
+    // freq == 0 (ERR_FREQ): lookup fails and parser falls back to raw timestamp.
+    Mspti::Common::DevTimeInfo devInfo{};
+    Mspti::Common::ContextManager::GetInstance()->devTimeSnapshots_[0].Store(devInfo);
     StepTraceBasic markStepTrace = {
         .timestamp = 100,
         .indexId = 1,

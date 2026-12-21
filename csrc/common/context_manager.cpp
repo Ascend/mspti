@@ -36,6 +36,48 @@ constexpr uint64_t ERR_FREQ = 0;
 constexpr uint32_t DEVICE_ID_SHIFT = 48;
 constexpr uint32_t STREAM_ID_SHIFT = 32;
 
+void TimeSnapshot::Store(const DevTimeInfo &info)
+{
+    const uint64_t seq = seq_.load(std::memory_order_relaxed);
+    seq_.store(seq + 1ULL, std::memory_order_relaxed);
+    std::atomic_thread_fence(std::memory_order_release);
+    freq_.store(info.freq, std::memory_order_relaxed);
+    startRealTime_.store(info.startRealTime, std::memory_order_relaxed);
+    startSysCnt_.store(info.startSysCnt, std::memory_order_relaxed);
+    startMonotonicRawNs_.store(info.startMonotonicRawNs, std::memory_order_relaxed);
+    seq_.store(seq + 2ULL, std::memory_order_release);
+}
+
+bool TimeSnapshot::Load(DevTimeInfo &info) const
+{
+    constexpr uint32_t MAX_RETRIES = 1024;
+    for (uint32_t retry = 0; retry < MAX_RETRIES; ++retry)
+    {
+        const uint64_t seq1 = seq_.load(std::memory_order_acquire);
+        if (UNLIKELY(seq1 == 0ULL))
+        {
+            return false;
+        }
+        if (UNLIKELY((seq1 & 1ULL) != 0ULL))
+        {
+            std::this_thread::yield();
+            continue;
+        }
+        DevTimeInfo tmp;
+        tmp.freq = freq_.load(std::memory_order_relaxed);
+        tmp.startRealTime = startRealTime_.load(std::memory_order_relaxed);
+        tmp.startSysCnt = startSysCnt_.load(std::memory_order_relaxed);
+        tmp.startMonotonicRawNs = startMonotonicRawNs_.load(std::memory_order_relaxed);
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (seq1 == seq_.load(std::memory_order_relaxed))
+        {
+            info = tmp;
+            return true;
+        }
+    }
+    return false;
+}
+
 ContextManager *ContextManager::GetInstance()
 {
     static ContextManager instance;
@@ -53,13 +95,13 @@ static int64_t GetDrvVersion(uint32_t deviceId)
 static PlatformType GetChipTypeImpl(uint32_t deviceId)
 {
     int64_t versionInfo = GetDrvVersion(deviceId);
-    if (versionInfo < 0)
+    if (UNLIKELY(versionInfo < 0))
     {
         MSPTI_LOGE("Call GetDrvVersion failed, deviceId: %u.", deviceId);
         return PlatformType::END_TYPE;
     }
     uint32_t chipId = ((static_cast<uint64_t>(versionInfo) >> 8) & 0xff);
-    if (chipId >= static_cast<uint32_t>(PlatformType::END_TYPE))
+    if (UNLIKELY(chipId >= static_cast<uint32_t>(PlatformType::END_TYPE)))
     {
         MSPTI_LOGE("Get Chip Type failed, deviceId: %u.", deviceId);
         return PlatformType::END_TYPE;
@@ -76,7 +118,7 @@ static uint64_t GetDevFreq(uint32_t device)
                                                                         {PlatformType::CHIP_V6_2_0, 1000}};
     int64_t freq = 0;
     DrvError ret = HalGetDeviceInfo(device, DRV_MODULE_TYPE_SYSTEM, DRV_INFO_TYPE_DEV_OSC_FREQUE, &freq);
-    if (ret != DRV_ERROR_NONE)
+    if (UNLIKELY(ret != DRV_ERROR_NONE))
     {
         auto platform = GetChipTypeImpl(device);
         auto iter = FREQ_MAP.find(platform);
@@ -116,20 +158,20 @@ static uint64_t GetDevStartSysCnt(uint32_t device)
 void ContextManager::InitDeviceTimeInfo(uint32_t deviceId)
 {
     static constexpr uint32_t AVE_NUM = 2;
-    std::unique_ptr<DevTimeInfo> dev_ptr = nullptr;
-    Mspti::Common::MsptiMakeUniquePtr(dev_ptr);
-    if (!dev_ptr)
+    if (UNLIKELY(deviceId >= devTimeSnapshots_.size()))
     {
+        MSPTI_LOGW("Device id: %u is out of range.", deviceId);
         return;
     }
-    dev_ptr->freq = GetDevFreq(deviceId);
+    DevTimeInfo devInfo{};
+    devInfo.freq = GetDevFreq(deviceId);
     auto t1 = GetCurrentHostRealTimeNs();
-    dev_ptr->startSysCnt = GetDevStartSysCnt(deviceId);
+    devInfo.startSysCnt = GetDevStartSysCnt(deviceId);
     auto t2 = GetCurrentHostRealTimeNs();
-    dev_ptr->startRealTime = (t2 + t1) / AVE_NUM;
+    devInfo.startRealTime = (t2 + t1) / AVE_NUM;
 
-    std::lock_guard<std::mutex> lk(devTimeMtx_);
-    devTimeInfo_[deviceId] = std::move(dev_ptr);
+    std::lock_guard<std::mutex> writerLock(timeWriterMtx_);
+    devTimeSnapshots_[deviceId].Store(devInfo);
 }
 
 bool ContextManager::IsHostFreqEnabled()
@@ -141,29 +183,23 @@ bool ContextManager::IsHostFreqEnabled()
 void ContextManager::InitHostTimeInfo()
 {
     static constexpr uint32_t AVE_NUM = 2;
-    std::unique_ptr<DevTimeInfo> curHostTimeInfo_;
-    Mspti::Common::MsptiMakeUniquePtr(curHostTimeInfo_);
-    if (!curHostTimeInfo_)
-    {
-        MSPTI_LOGE("Failed to init hostTimeInfo_.");
-        return;
-    }
+    DevTimeInfo curHostTimeInfo{};
     if (!IsHostFreqEnabled())
     {
         auto t1 = Mspti::Common::Utils::GetClockMonotonicRawNs();
         auto t2 = Mspti::Common::Utils::GetClockMonotonicRawNs();
-        curHostTimeInfo_->startMonotonicRawNs = (t2 + t1) / AVE_NUM;
+        curHostTimeInfo.startMonotonicRawNs = (t2 + t1) / AVE_NUM;
     }
     else
     {
-        curHostTimeInfo_->freq = GetHostFreq();
-        curHostTimeInfo_->startSysCnt = Mspti::Common::Utils::GetHostSysCnt();
+        curHostTimeInfo.freq = GetHostFreq();
+        curHostTimeInfo.startSysCnt = Mspti::Common::Utils::GetHostSysCnt();
     }
     auto t1 = GetCurrentHostRealTimeNs();
     auto t2 = GetCurrentHostRealTimeNs();
-    curHostTimeInfo_->startRealTime = (t2 + t1) / AVE_NUM;
-    std::lock_guard<std::mutex> lk(hostTimeMtx_);
-    hostTimeInfo_ = std::move(curHostTimeInfo_);
+    curHostTimeInfo.startRealTime = (t2 + t1) / AVE_NUM;
+    std::lock_guard<std::mutex> writerLock(timeWriterMtx_);
+    hostTimeSnapshot_.Store(curHostTimeInfo);
 }
 
 uint64_t ContextManager::GetDeviceRealTime(uint32_t deviceId, uint64_t sysCnt)
@@ -249,7 +285,7 @@ uint64_t ContextManager::GetHostSysCnt()
 
 msptiResult ContextManager::SetTimestampCallback(msptiTimestampCallbackFunc funcTimestamp)
 {
-    if (funcTimestamp == nullptr)
+    if (UNLIKELY(funcTimestamp == nullptr))
     {
         return MSPTI_ERROR_INVALID_PARAMETER;
     }
@@ -271,7 +307,7 @@ inline uint64_t ContextManager::GetCurrentHostRealTimeNs()
 
 PlatformType ContextManager::GetChipType(uint32_t deviceId)
 {
-    if (deviceId >= deviceInfoCache_.size())
+    if (UNLIKELY(deviceId >= deviceInfoCache_.size()))
     {
         return PlatformType::END_TYPE;
     }
@@ -396,27 +432,23 @@ ContextManager::~ContextManager()
     StopSyncTime();
 }
 
-bool ContextManager::GetHostTimeInfo(DevTimeInfo &devTimeInfo)
-{
-    std::lock_guard<std::mutex> lk(hostTimeMtx_);
-    if (hostTimeInfo_ == nullptr)
-    {
-        return false;
-    }
-    devTimeInfo = *hostTimeInfo_;
-    return true;
-}
+bool ContextManager::GetHostTimeInfo(DevTimeInfo &devTimeInfo) { return hostTimeSnapshot_.Load(devTimeInfo); }
 
 bool ContextManager::GetDeviceTimeInfo(uint32_t deviceId, DevTimeInfo &devTimeInfo)
 {
-    std::lock_guard<std::mutex> lk(devTimeMtx_);
-    auto iter = devTimeInfo_.find(deviceId);
-    if (iter == devTimeInfo_.end() || iter->second->freq == ERR_FREQ)
+    if (deviceId < devTimeSnapshots_.size())
     {
-        return false;
+        // Validate before overwriting caller data.
+        DevTimeInfo snapshot;
+        if (UNLIKELY(!devTimeSnapshots_[deviceId].Load(snapshot) || snapshot.freq == ERR_FREQ))
+        {
+            return false;
+        }
+        devTimeInfo = snapshot;
+        return true;
     }
-    devTimeInfo = *iter->second;
-    return true;
+    // Hot path: avoid logging on out-of-range ids.
+    return false;
 }
 
 uint64_t ContextManager::EncodeDstKey(uint16_t deviceId, uint16_t streamId, uint32_t taskId)

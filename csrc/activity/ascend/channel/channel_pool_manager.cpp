@@ -31,11 +31,6 @@ namespace Ascend
 namespace Channel
 {
 
-namespace
-{
-constexpr uint32_t MAX_DEV_NUM = 64;
-}
-
 ChannelPoolManager *ChannelPoolManager::GetInstance()
 {
     static ChannelPoolManager instance;

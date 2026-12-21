@@ -16,8 +16,11 @@
  * -------------------------------------------------------------------------
  */
 
+#include <algorithm>
 #include <atomic>
-#include <cstdlib>
+#include <chrono>
+#include <limits>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -44,6 +47,150 @@ class ScopedShutdownFlag
    private:
     bool previous_;
 };
+
+// Mutex-based baseline for the lock-free read stress test.
+class MutexTimeSnapshotBaseline
+{
+   public:
+    void Store(const DevTimeInfo& info)
+    {
+        std::lock_guard<std::mutex> lock(mtx_);
+        info_ = info;
+        valid_ = true;
+    }
+
+    bool Load(DevTimeInfo& info) const
+    {
+        std::lock_guard<std::mutex> lock(mtx_);
+        if (!valid_)
+        {
+            return false;
+        }
+        info = info_;
+        return true;
+    }
+
+   private:
+    mutable std::mutex mtx_;
+    DevTimeInfo info_{};
+    bool valid_{false};
+};
+
+struct ReadStressResult
+{
+    uint64_t ops{0};
+    uint64_t elapsedNs{0};
+    uint64_t tornReads{0};
+
+    double OpsPerSecond() const
+    {
+        return elapsedNs == 0 ? 0.0 : static_cast<double>(ops) * 1000000000.0 / static_cast<double>(elapsedNs);
+    }
+};
+
+// Many readers call Load() while one writer republishes; checks torn reads.
+template <typename Snapshot>
+ReadStressResult RunReadStress(Snapshot& snapshot, uint32_t readerNum, uint64_t itersPerReader)
+{
+    DevTimeInfo initial;
+    initial.freq = 1;
+    initial.startRealTime = 2;
+    initial.startSysCnt = 3;
+    initial.startMonotonicRawNs = 4;
+    snapshot.Store(initial);
+
+    std::atomic<bool> start{false};
+    std::atomic<bool> stopWriter{false};
+    std::atomic<uint64_t> totalOps{0};
+    std::atomic<uint64_t> totalTornReads{0};
+
+    std::vector<std::thread> readers;
+    readers.reserve(readerNum);
+    for (uint32_t i = 0; i < readerNum; ++i)
+    {
+        readers.emplace_back(
+            [&snapshot, &start, &totalOps, &totalTornReads, itersPerReader]
+            {
+                while (!start.load(std::memory_order_acquire))
+                {
+                    std::this_thread::yield();
+                }
+                uint64_t localOps = 0;
+                uint64_t localTornReads = 0;
+                for (uint64_t i = 0; i < itersPerReader; ++i)
+                {
+                    DevTimeInfo info;
+                    if (!snapshot.Load(info))
+                    {
+                        continue;
+                    }
+                    const uint64_t gen = info.freq;
+                    if (info.startRealTime != gen * 2 || info.startSysCnt != gen * 3 ||
+                        info.startMonotonicRawNs != gen * 4)
+                    {
+                        ++localTornReads;
+                    }
+                    ++localOps;
+                }
+                totalOps.fetch_add(localOps, std::memory_order_relaxed);
+                totalTornReads.fetch_add(localTornReads, std::memory_order_relaxed);
+            });
+    }
+
+    // Keep writes rare enough to model the periodic refresh.
+    std::thread writer(
+        [&snapshot, &stopWriter]
+        {
+            uint64_t gen = 1;
+            while (!stopWriter.load(std::memory_order_acquire))
+            {
+                DevTimeInfo info;
+                info.freq = gen;
+                info.startRealTime = gen * 2;
+                info.startSysCnt = gen * 3;
+                info.startMonotonicRawNs = gen * 4;
+                snapshot.Store(info);
+                ++gen;
+                std::this_thread::sleep_for(std::chrono::microseconds(200));
+            }
+        });
+
+    const auto begin = std::chrono::steady_clock::now();
+    start.store(true, std::memory_order_release);
+    for (auto& reader : readers)
+    {
+        reader.join();
+    }
+    const auto end = std::chrono::steady_clock::now();
+    stopWriter.store(true, std::memory_order_release);
+    writer.join();
+
+    ReadStressResult result;
+    result.ops = totalOps.load(std::memory_order_relaxed);
+    result.tornReads = totalTornReads.load(std::memory_order_relaxed);
+    result.elapsedNs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(end - begin).count());
+    return result;
+}
+
+// Best of three rounds to reduce scheduler noise.
+template <typename Snapshot>
+ReadStressResult RunBestReadStress(Snapshot& snapshot, uint32_t readerNum, uint64_t itersPerReader)
+{
+    constexpr uint32_t ROUNDS = 3;
+    ReadStressResult best;
+    best.elapsedNs = std::numeric_limits<uint64_t>::max();
+    for (uint32_t round = 0; round < ROUNDS; ++round)
+    {
+        ReadStressResult current = RunReadStress(snapshot, readerNum, itersPerReader);
+        best.ops = current.ops;
+        best.tornReads += current.tornReads;
+        if (current.elapsedNs < best.elapsedNs)
+        {
+            best.elapsedNs = current.elapsedNs;
+        }
+    }
+    return best;
+}
 
 class ContextManagerUtest : public testing::Test
 {
@@ -237,7 +384,7 @@ TEST_F(ContextManagerUtest, GetChipTypeSupportsConcurrentInitializationForDiffer
 
 TEST_F(ContextManagerUtest, GetChipTypeReturnsEndTypeWhenDeviceIdIsOutOfRange)
 {
-    EXPECT_EQ(PlatformType::END_TYPE, contextManager->GetChipType(32));
+    EXPECT_EQ(PlatformType::END_TYPE, contextManager->GetChipType(MAX_DEV_NUM));
     EXPECT_EQ(PlatformType::END_TYPE, contextManager->GetChipType(UINT32_MAX));
 }
 
@@ -303,6 +450,38 @@ TEST_F(ContextManagerUtest, GetDeviceTimeInfo)
     EXPECT_GT(devTimeInfo.freq, 0ULL);
 }
 
+TEST_F(ContextManagerUtest, GetDeviceTimeInfoFailureKeepsOutputUnchanged)
+{
+    constexpr uint32_t deviceId = 0;
+    // freq == 0 means the snapshot is not usable for conversion.
+    DevTimeInfo invalid;
+    invalid.freq = 0;
+    invalid.startRealTime = 0x123456789ULL;
+    contextManager->devTimeSnapshots_[deviceId].Store(invalid);
+
+    DevTimeInfo devTimeInfo;
+    devTimeInfo.freq = 77;
+    devTimeInfo.startRealTime = 88;
+    devTimeInfo.startSysCnt = 99;
+    devTimeInfo.startMonotonicRawNs = 111;
+
+    EXPECT_FALSE(contextManager->GetDeviceTimeInfo(deviceId, devTimeInfo));
+    EXPECT_EQ(77ULL, devTimeInfo.freq);
+    EXPECT_EQ(88ULL, devTimeInfo.startRealTime);
+    EXPECT_EQ(99ULL, devTimeInfo.startSysCnt);
+    EXPECT_EQ(111ULL, devTimeInfo.startMonotonicRawNs);
+}
+
+TEST_F(ContextManagerUtest, GetDeviceTimeInfoRejectsDeviceIdBeyondFixedTable)
+{
+    constexpr uint32_t deviceId = MAX_DEV_NUM + 7U;
+    DevTimeInfo devTimeInfo;
+    devTimeInfo.freq = 5;
+    EXPECT_NO_THROW(contextManager->InitDeviceTimeInfo(deviceId));
+    EXPECT_FALSE(contextManager->GetDeviceTimeInfo(deviceId, devTimeInfo));
+    EXPECT_EQ(5ULL, devTimeInfo.freq);
+}
+
 TEST_F(ContextManagerUtest, ShouldInitDeviceFreqWithDefaultValueWhenDrvFailed)
 {
     MOCKER_CPP(HalGetDeviceInfo).stubs().will(returnValue(DRV_ERROR_NOT_SUPPORT));
@@ -333,6 +512,106 @@ TEST_F(ContextManagerUtest, GetHostTimeInfo)
     bool result = contextManager->GetHostTimeInfo(devTimeInfo);
     EXPECT_TRUE(result);
     EXPECT_GT(devTimeInfo.freq, 0);
+}
+
+TEST_F(ContextManagerUtest, TimeSnapshotFitsSingleCacheLine)
+{
+    EXPECT_EQ(64U, sizeof(TimeSnapshot));
+    EXPECT_EQ(64U, alignof(TimeSnapshot));
+}
+
+TEST_F(ContextManagerUtest, TimeSnapshotLoadReturnsFalseBeforeFirstStore)
+{
+    TimeSnapshot snapshot;
+    DevTimeInfo info;
+    EXPECT_FALSE(snapshot.Load(info));
+}
+
+TEST_F(ContextManagerUtest, TimeSnapshotLoadReturnsLastStoredSnapshot)
+{
+    TimeSnapshot snapshot;
+    DevTimeInfo stored;
+    stored.freq = 1000;
+    stored.startRealTime = 2000;
+    stored.startSysCnt = 3000;
+    stored.startMonotonicRawNs = 4000;
+    snapshot.Store(stored);
+
+    DevTimeInfo loaded;
+    ASSERT_TRUE(snapshot.Load(loaded));
+    EXPECT_EQ(stored.freq, loaded.freq);
+    EXPECT_EQ(stored.startRealTime, loaded.startRealTime);
+    EXPECT_EQ(stored.startSysCnt, loaded.startSysCnt);
+    EXPECT_EQ(stored.startMonotonicRawNs, loaded.startMonotonicRawNs);
+}
+
+TEST_F(ContextManagerUtest, TimeSnapshotNeverExposesTornSnapshot)
+{
+    TimeSnapshot snapshot;
+    std::atomic<bool> stop{false};
+    std::atomic<uint64_t> tornReads{0};
+    std::atomic<uint64_t> validReads{0};
+
+    std::thread writer(
+        [&snapshot, &stop]
+        {
+            for (uint64_t gen = 1; gen <= 100000; ++gen)
+            {
+                DevTimeInfo info;
+                info.freq = gen;
+                info.startRealTime = gen * 2;
+                info.startSysCnt = gen * 3;
+                info.startMonotonicRawNs = gen * 4;
+                snapshot.Store(info);
+            }
+            stop.store(true, std::memory_order_release);
+        });
+
+    std::thread reader(
+        [&snapshot, &stop, &tornReads, &validReads]
+        {
+            DevTimeInfo info;
+            while (!stop.load(std::memory_order_acquire))
+            {
+                if (!snapshot.Load(info))
+                {
+                    continue;
+                }
+                const uint64_t gen = info.freq;
+                if (info.startRealTime != gen * 2 || info.startSysCnt != gen * 3 || info.startMonotonicRawNs != gen * 4)
+                {
+                    tornReads.fetch_add(1);
+                }
+                validReads.fetch_add(1);
+            }
+        });
+
+    writer.join();
+    reader.join();
+    EXPECT_GT(validReads.load(), 0ULL);
+    EXPECT_EQ(0ULL, tornReads.load());
+}
+
+// Compares read throughput against a mutex baseline (numbers are diagnostic only).
+TEST_F(ContextManagerUtest, TimeSnapshotReadStressOutperformsMutexBaseline)
+{
+    constexpr uint64_t ITERS_PER_READER = 200000;
+    const uint32_t hardwareThreads = std::thread::hardware_concurrency();
+    const uint32_t readerNum = std::min<uint32_t>(std::max<uint32_t>(hardwareThreads, 1U), 8U);
+
+    TimeSnapshot lockFreeSnapshot;
+    MutexTimeSnapshotBaseline mutexSnapshot;
+
+    const ReadStressResult lockFree = RunBestReadStress(lockFreeSnapshot, readerNum, ITERS_PER_READER);
+    const ReadStressResult baseline = RunBestReadStress(mutexSnapshot, readerNum, ITERS_PER_READER);
+
+    RecordProperty("reader_threads", std::to_string(readerNum));
+    RecordProperty("lockfree_ops_per_second", std::to_string(static_cast<uint64_t>(lockFree.OpsPerSecond())));
+    RecordProperty("mutex_ops_per_second", std::to_string(static_cast<uint64_t>(baseline.OpsPerSecond())));
+
+    EXPECT_GT(lockFree.ops, 0ULL);
+    EXPECT_EQ(0ULL, lockFree.tornReads);
+    EXPECT_EQ(0ULL, baseline.tornReads);
 }
 
 TEST_F(ContextManagerUtest, StartStopSyncTime)

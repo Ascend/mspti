@@ -19,6 +19,7 @@
 
 #include <dlfcn.h>
 
+#include "csrc/common/config.h"
 #include "csrc/common/context_manager.h"
 #include "csrc/common/plog_manager.h"
 #include "csrc/common/utils.h"
@@ -31,7 +32,6 @@ namespace
 {
 constexpr int DCMI_OK = 0;
 constexpr int MAX_CARD_NUM = 64;
-constexpr int MAX_DEV_NUM = 64;
 // libdcmi.so 常见安装路径
 const char *LIBDCMI_CANDIDATES[] = {
     "libdcmi.so",  // 标准搜索路径（含 LD_LIBRARY_PATH）
@@ -153,13 +153,13 @@ bool DcmiApi::EnumerateTopologyV2()
     // v2：dcmiv2_get_device_list 直接返回扁平 dev_id 列表
     std::vector<int> devList(MAX_DEV_NUM, 0);
     int devNum = 0;
-    int ret = dcmiv2GetDeviceList_(devList.data(), &devNum, MAX_DEV_NUM);
+    int ret = dcmiv2GetDeviceList_(devList.data(), &devNum, static_cast<int>(MAX_DEV_NUM));
     if (ret != DCMI_OK)
     {
         MSPTI_LOGW("DcmiApi: dcmiv2_get_device_list failed, ret=%d", ret);
         return false;
     }
-    if (devNum <= 0 || devNum > MAX_DEV_NUM)
+    if (devNum <= 0 || devNum > static_cast<int>(MAX_DEV_NUM))
     {
         MSPTI_LOGW("DcmiApi: dcmiv2_get_device_list returned invalid device number, devNum=%d", devNum);
         return false;

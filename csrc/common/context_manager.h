@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "csrc/common/concurrent_map.h"
+#include "csrc/common/config.h"
 #include "csrc/include/mspti_activity.h"
 #include "csrc/include/mspti_result.h"
 
@@ -43,6 +44,26 @@ struct DevTimeInfo
     uint64_t startRealTime{0};
     uint64_t startSysCnt{0};
     uint64_t startMonotonicRawNs{0};
+};
+
+// Seqlock snapshot: lock-free reads, torn-read free; callers serialize Store().
+// Kept at 64 bytes so each slot occupies one cache line.
+class alignas(64) TimeSnapshot final
+{
+   public:
+    // Publish a snapshot. Concurrent Store() calls must be serialized by the caller.
+    void Store(const DevTimeInfo& info);
+
+    // Consistent lock-free copy; false if unpublished or still contended after retries.
+    bool Load(DevTimeInfo& info) const;
+
+   private:
+    // 0: unpublished; odd: write in progress.
+    std::atomic<uint64_t> seq_{0};
+    std::atomic<uint64_t> freq_{0};
+    std::atomic<uint64_t> startRealTime_{0};
+    std::atomic<uint64_t> startSysCnt_{0};
+    std::atomic<uint64_t> startMonotonicRawNs_{0};
 };
 
 enum class PlatformType
@@ -119,12 +140,12 @@ class ContextManager final
     uint64_t GetCurrentHostRealTimeNs();
 
    private:
-    std::unordered_map<uint32_t, std::unique_ptr<DevTimeInfo>> devTimeInfo_;
-    std::mutex devTimeMtx_;
+    // Fixed per-device slots; ids >= MAX_DEV_NUM are rejected.
+    std::array<TimeSnapshot, MAX_DEV_NUM> devTimeSnapshots_;
 
     std::once_flag hostTimeInfoInitFlag_;
-    std::mutex hostTimeMtx_;
-    std::unique_ptr<DevTimeInfo> hostTimeInfo_;
+    TimeSnapshot hostTimeSnapshot_;
+    std::mutex timeWriterMtx_;
 
     std::unordered_set<uint32_t> devices_;
     std::mutex devicesMtx_;
@@ -138,8 +159,7 @@ class ContextManager final
     std::condition_variable cv_;
 
     ConcurrentMap<uint32_t, uint64_t> threadCorrelationIdInfo_;
-    static constexpr size_t DEVICE_INFO_CACHE_SIZE = 32;
-    std::array<ContextInfo, DEVICE_INFO_CACHE_SIZE> deviceInfoCache_;
+    std::array<ContextInfo, MAX_DEV_NUM> deviceInfoCache_;
 
     std::atomic<msptiTimestampCallbackFunc> timestampCallback_{nullptr};
 };
