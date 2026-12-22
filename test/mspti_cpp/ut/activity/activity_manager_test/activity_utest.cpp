@@ -18,6 +18,7 @@
 #include <atomic>
 #include <chrono>
 #include <future>
+#include <memory>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -1403,6 +1404,97 @@ TEST_F(ActivityUtest, FlushAllWithNoBufferDoesNotCrashAndJoinWorkThreads)
     // 未 Record 直接 Flush 不应崩溃，且 JoinWorkThreads 清空 work_thread_
     EXPECT_EQ(MSPTI_SUCCESS, msptiActivityFlushAll(1));
     EXPECT_EQ(MSPTI_SUCCESS, msptiActivityFlushAll(1));
+    instance->StopActivityMgrThread();
+}
+
+namespace
+{
+std::atomic<int> g_flushCallbackInvocation{0};
+std::atomic<int> g_flushCallbackRecords{0};
+std::atomic<bool> g_recordFinishedInCallback{false};
+std::atomic<int> g_recordResultInCallback{MSPTI_ERROR_INNER};
+std::thread g_recordThread;
+
+void FlushCallbackLockFreeProbe(uint8_t *buffer, size_t size, size_t validSize)
+{
+    int count = 0;
+    if (validSize > 0)
+    {
+        msptiActivity *pRecord = nullptr;
+        msptiResult status = MSPTI_SUCCESS;
+        do
+        {
+            status = msptiActivityGetNextRecord(buffer, validSize, &pRecord);
+            if (status == MSPTI_SUCCESS)
+            {
+                count++;
+            }
+            else if (status == MSPTI_ERROR_MAX_LIMIT_REACHED)
+            {
+                break;
+            }
+        } while (true);
+    }
+    g_flushCallbackRecords.fetch_add(count);
+    if (g_flushCallbackInvocation.fetch_add(1) == 0)
+    {
+        // 在完成回调中通过其它线程调用 Record：若 FlushAll 持 buf_mtx_ 调用回调，
+        // 该 Record 会被阻塞直到回调返回。
+        auto result = std::make_shared<std::promise<msptiResult>>();
+        auto future = result->get_future();
+        g_recordThread = std::thread(
+            [result]()
+            {
+                msptiActivityMarker activity{};
+                activity.kind = MSPTI_ACTIVITY_KIND_MARKER;
+                activity.sourceKind = MSPTI_ACTIVITY_SOURCE_KIND_HOST;
+                activity.timestamp = 1614659207688700;
+                activity.name = "RecordInCallback";
+                result->set_value(Mspti::Activity::ActivityManager::GetInstance()->Record(
+                    reinterpret_cast<msptiActivity *>(&activity), sizeof(activity)));
+            });
+        if (future.wait_for(std::chrono::milliseconds(1000)) == std::future_status::ready)
+        {
+            g_recordFinishedInCallback.store(true);
+            g_recordResultInCallback.store(static_cast<int>(future.get()));
+        }
+    }
+    free(buffer);
+}
+}  // namespace
+
+TEST_F(ActivityUtest, FlushAllCompleteCallbackAndBufferReleaseRunOutsideBufMutex)
+{
+    MOCKER_CPP(&Mspti::Ascend::DevTaskManager::StartDevProfTask).stubs().will(returnValue(MSPTI_SUCCESS));
+    MOCKER_CPP(&Mspti::Ascend::DevTaskManager::StopDevProfTask).stubs().will(returnValue(MSPTI_SUCCESS));
+
+    auto instance = Mspti::Activity::ActivityManager::GetInstance();
+    // 清理历史残留缓冲，确保后续首个完成回调对应 cur_buf_ 路径
+    EXPECT_EQ(MSPTI_SUCCESS, msptiActivityFlushAll(1));
+    g_flushCallbackInvocation.store(0);
+    g_flushCallbackRecords.store(0);
+    g_recordFinishedInCallback.store(false);
+    g_recordResultInCallback.store(MSPTI_ERROR_INNER);
+
+    EXPECT_EQ(MSPTI_SUCCESS, msptiActivityRegisterCallbacks(UserBufferRequest, FlushCallbackLockFreeProbe));
+    EXPECT_EQ(MSPTI_SUCCESS, msptiActivityEnable(MSPTI_ACTIVITY_KIND_MARKER));
+    RecordThreadTestMarkers(1);
+    EXPECT_EQ(MSPTI_SUCCESS, msptiActivityFlushAll(1));
+    if (g_recordThread.joinable())
+    {
+        g_recordThread.join();
+    }
+
+    // 回调未持 buf_mtx_：回调内其它线程的 Record 应在回调返回前完成
+    EXPECT_TRUE(g_recordFinishedInCallback.load());
+    EXPECT_EQ(MSPTI_SUCCESS, g_recordResultInCallback.load());
+    EXPECT_EQ(1, g_flushCallbackRecords.load());
+
+    // 回调期间新写入的记录位于新 buffer，再次 flush 后应投递且不重复
+    EXPECT_EQ(MSPTI_SUCCESS, msptiActivityFlushAll(1));
+    EXPECT_EQ(2, g_flushCallbackRecords.load());
+
+    EXPECT_EQ(MSPTI_SUCCESS, msptiActivityDisable(MSPTI_ACTIVITY_KIND_MARKER));
     instance->StopActivityMgrThread();
 }
 

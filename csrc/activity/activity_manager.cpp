@@ -677,13 +677,14 @@ msptiResult ActivityManager::FlushAll()
         workThreadsToJoin.swap(work_thread_);
     }
     JoinWorkThreads(workThreadsToJoin);
+    std::unique_ptr<ActivityBuffer> consumeBuf;
     {
         std::lock_guard<std::recursive_mutex> lk(buf_mtx_);
-        if (cur_buf_)
-        {
-            auto consumeBuf = std::move(cur_buf_);
-            consumeBuf->UnInit(this->bufferCompleted_handle_);
-        }
+        consumeBuf = std::move(cur_buf_);
+    }
+    if (consumeBuf)
+    {
+        consumeBuf->UnInit(this->bufferCompleted_handle_);
     }
     MSPTI_LOGI("Flush all activity buffer.");
     return MSPTI_SUCCESS;
