@@ -20,6 +20,7 @@
 #include "csrc/activity/activity_manager.h"
 #include "csrc/activity/ascend/dev_task_manager.h"
 #include "csrc/common/inject/mstx_inject.h"
+#include "csrc/common/shutdown_flag.h"
 #include "gtest/gtest.h"
 #include "ld_preload_test_helper.h"
 #include "mockcpp/mockcpp.hpp"
@@ -317,5 +318,70 @@ TEST_F(MsptiAdapterUtest, DisableDefaultDomainBeforeMark)
     EXPECT_EQ(MSPTI_SUCCESS, MsptiAdapter::GetInstance()->EnableDomain("default"));
     EXPECT_EQ(MSPTI_SUCCESS, MsptiAdapter::GetInstance()->FlushAll());
     EXPECT_EQ(MSPTI_SUCCESS, MsptiAdapter::GetInstance()->Stop());
+}
+
+TEST_F(MsptiAdapterUtest, MstxDomainHandleLifecycle)
+{
+    Mspti::Common::SetShuttingDown(false);
+    auto mgr = Mspti::MstxDomainMgr::GetInstance();
+    const char *domainName = "ut_mstx_domain";
+    auto handle = mgr->CreateDomainHandle(domainName);
+    ASSERT_NE(nullptr, handle);
+    EXPECT_EQ(handle, mgr->CreateDomainHandle(domainName));
+
+    auto name = mgr->GetDomainNameByHandle(handle);
+    ASSERT_NE(nullptr, name);
+    EXPECT_EQ(domainName, *name);
+    EXPECT_TRUE(mgr->isDomainEnable(handle));
+
+    EXPECT_EQ(MSPTI_SUCCESS, mgr->SetMstxDomainEnableStatus(domainName, false));
+    EXPECT_FALSE(mgr->isDomainEnable(handle));
+    EXPECT_EQ(MSPTI_SUCCESS, mgr->SetMstxDomainEnableStatus(domainName, true));
+    EXPECT_TRUE(mgr->isDomainEnable(handle));
+
+    mgr->DestroyDomainHandle(handle);
+    EXPECT_EQ(nullptr, mgr->GetDomainNameByHandle(handle));
+    auto recreated = mgr->CreateDomainHandle(domainName);
+    EXPECT_EQ(handle, recreated);
+    ASSERT_NE(nullptr, mgr->GetDomainNameByHandle(recreated));
+    mgr->DestroyDomainHandle(recreated);
+}
+
+TEST_F(MsptiAdapterUtest, MstxDomainHandleRejectsUnknownHandle)
+{
+    Mspti::Common::SetShuttingDown(false);
+    auto mgr = Mspti::MstxDomainMgr::GetInstance();
+    char unknownStorage = 0;
+    auto unknown = reinterpret_cast<mstxDomainHandle_t>(&unknownStorage);
+    EXPECT_FALSE(mgr->isDomainEnable(unknown));
+    EXPECT_EQ(nullptr, mgr->GetDomainNameByHandle(unknown));
+    mgr->DestroyDomainHandle(unknown);
+}
+
+TEST_F(MsptiAdapterUtest, MstxDomainHandleDistinctPrefixNames)
+{
+    Mspti::Common::SetShuttingDown(false);
+    auto mgr = Mspti::MstxDomainMgr::GetInstance();
+    auto shortName = mgr->CreateDomainHandle("ut_mstx_prefix_foo");
+    auto longName = mgr->CreateDomainHandle("ut_mstx_prefix_foobar");
+    ASSERT_NE(nullptr, shortName);
+    ASSERT_NE(nullptr, longName);
+    EXPECT_NE(shortName, longName);
+
+    auto shortNamePtr = mgr->GetDomainNameByHandle(shortName);
+    ASSERT_NE(nullptr, shortNamePtr);
+    EXPECT_EQ("ut_mstx_prefix_foo", *shortNamePtr);
+    auto longNamePtr = mgr->GetDomainNameByHandle(longName);
+    ASSERT_NE(nullptr, longNamePtr);
+    EXPECT_EQ("ut_mstx_prefix_foobar", *longNamePtr);
+    mgr->DestroyDomainHandle(shortName);
+    mgr->DestroyDomainHandle(longName);
+}
+
+TEST_F(MsptiAdapterUtest, MstxDomainHandleRejectsNullName)
+{
+    Mspti::Common::SetShuttingDown(false);
+    auto mgr = Mspti::MstxDomainMgr::GetInstance();
+    EXPECT_EQ(nullptr, mgr->CreateDomainHandle(nullptr));
 }
 }  // namespace

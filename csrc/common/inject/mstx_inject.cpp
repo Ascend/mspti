@@ -38,7 +38,7 @@ static std::string g_defaultDomainName = "default";
 std::once_flag MstxDomainMgr::onceFlag;
 mstxDomainHandle_t MstxDomainMgr::defaultDomainHandle_t;
 std::unordered_set<std::string> MstxDomainMgr::disableDomains_;
-std::unordered_map<mstxDomainHandle_t, std::shared_ptr<MstxDomainAttr>> MstxDomainMgr::domainHandleMap_;
+std::unordered_map<mstxDomainHandle_t, std::shared_ptr<MstxDomainHandle>> MstxDomainMgr::domainHandles_;
 
 MstxDomainMgr* MstxDomainMgr::GetInstance()
 {
@@ -46,15 +46,9 @@ MstxDomainMgr* MstxDomainMgr::GetInstance()
     std::call_once(onceFlag,
                    []
                    {
-                       std::shared_ptr<MstxDomainAttr> domainHandlePtr;
+                       std::shared_ptr<MstxDomainHandle> domainHandlePtr;
                        Mspti::Common::MsptiMakeSharedPtr(domainHandlePtr);
                        if (domainHandlePtr == nullptr)
-                       {
-                           MSPTI_LOGE("Failed to malloc memory for domain attribute, Init DomainMgr Fail");
-                           return;
-                       }
-                       Mspti::Common::MsptiMakeSharedPtr(domainHandlePtr->handle);
-                       if (domainHandlePtr->handle == nullptr)
                        {
                            MSPTI_LOGE("Failed to malloc memory for domain handle, Init DomainMgr Fail");
                            return;
@@ -66,8 +60,8 @@ MstxDomainMgr* MstxDomainMgr::GetInstance()
                                       g_defaultDomainName.c_str());
                            return;
                        }
-                       defaultDomainHandle_t = domainHandlePtr->handle.get();
-                       domainHandleMap_.insert(std::make_pair(domainHandlePtr->handle.get(), domainHandlePtr));
+                       defaultDomainHandle_t = domainHandlePtr.get();
+                       domainHandles_.insert(std::make_pair(domainHandlePtr.get(), domainHandlePtr));
                    });
     return &instance;
 }
@@ -76,35 +70,34 @@ MstxDomainMgr::~MstxDomainMgr() { Mspti::Common::SetShuttingDown(true); }
 
 mstxDomainHandle_t MstxDomainMgr::CreateDomainHandle(const char* name)
 {
+    if (name == nullptr)
+    {
+        MSPTI_LOGE("domain name is nullptr!");
+        return nullptr;
+    }
     if (strcmp(g_defaultDomainName.c_str(), name) == 0)
     {
         MSPTI_LOGE("domain name can not be 'default'!");
         return nullptr;
     }
     std::lock_guard<std::mutex> lk(domainMutex_);
-    if (domainHandleMap_.size() > MARK_MAX_CACHE_NUM)
+    if (domainHandles_.size() > MARK_MAX_CACHE_NUM)
     {
-        MSPTI_LOGE("Cache domain name failed, current size: %zu, limit size: %u", domainHandleMap_.size(),
+        MSPTI_LOGE("Cache domain name failed, current size: %zu, limit size: %u", domainHandles_.size(),
                    MARK_MAX_CACHE_NUM);
         return nullptr;
     }
-    for (const auto& iter : domainHandleMap_)
+    for (const auto& iter : domainHandles_)
     {
-        if (strncmp(iter.second->name->c_str(), name, iter.second->name->size()) == 0)
+        if (iter.second->name != nullptr && iter.second->name->compare(name) == 0)
         {
             iter.second->isDestroyed = false;
             return iter.first;
         }
     }
-    std::shared_ptr<MstxDomainAttr> domainHandlePtr;
+    std::shared_ptr<MstxDomainHandle> domainHandlePtr;
     Mspti::Common::MsptiMakeSharedPtr(domainHandlePtr);
     if (domainHandlePtr == nullptr)
-    {
-        MSPTI_LOGE("Failed to malloc memory for domain attribute.");
-        return nullptr;
-    }
-    Mspti::Common::MsptiMakeSharedPtr(domainHandlePtr->handle);
-    if (domainHandlePtr->handle == nullptr)
     {
         MSPTI_LOGE("Failed to malloc memory for domain handle.");
         return nullptr;
@@ -115,20 +108,20 @@ mstxDomainHandle_t MstxDomainMgr::CreateDomainHandle(const char* name)
         MSPTI_LOGE("Failed to malloc memory for domain %s.", name);
         return nullptr;
     }
-    domainHandleMap_.insert(std::make_pair(domainHandlePtr->handle.get(), domainHandlePtr));
+    domainHandles_.insert(std::make_pair(domainHandlePtr.get(), domainHandlePtr));
     // domain默认使能，除非用户提前调用msptiActivityDisableMarkerDomain去使能该domain
     if (disableDomains_.count(*domainHandlePtr->name) != 0)
     {
         domainHandlePtr->isEnabled = false;
     }
-    return domainHandlePtr->handle.get();
+    return domainHandlePtr.get();
 }
 
 void MstxDomainMgr::DestroyDomainHandle(mstxDomainHandle_t domain)
 {
     std::lock_guard<std::mutex> lk(domainMutex_);
-    auto iter = domainHandleMap_.find(domain);
-    if (iter == domainHandleMap_.end() || iter->second->isDestroyed)
+    auto iter = domainHandles_.find(domain);
+    if (iter == domainHandles_.end() || iter->second->isDestroyed)
     {
         MSPTI_LOGW("Input domain is invalid");
         return;
@@ -143,8 +136,8 @@ std::shared_ptr<std::string> MstxDomainMgr::GetDomainNameByHandle(mstxDomainHand
         return nullptr;
     }
     std::lock_guard<std::mutex> lk(domainMutex_);
-    auto iter = domainHandleMap_.find(domain);
-    if (iter == domainHandleMap_.end() || iter->second->isDestroyed)
+    auto iter = domainHandles_.find(domain);
+    if (iter == domainHandles_.end() || iter->second->isDestroyed)
     {
         MSPTI_LOGW("Input domain is invalid.");
         return nullptr;
@@ -164,7 +157,7 @@ msptiResult MstxDomainMgr::SetMstxDomainEnableStatus(const char* name, bool flag
     {
         disableDomains_.insert(nameStr);
     }
-    for (const auto& iter : domainHandleMap_)
+    for (const auto& iter : domainHandles_)
     {
         if (nameStr == *(iter.second->name))
         {
@@ -178,8 +171,8 @@ msptiResult MstxDomainMgr::SetMstxDomainEnableStatus(const char* name, bool flag
 bool MstxDomainMgr::isDomainEnable(mstxDomainHandle_t domainHandle)
 {
     std::lock_guard<std::mutex> lk(domainMutex_);
-    auto iter = domainHandleMap_.find(domainHandle);
-    return iter == domainHandleMap_.end() ? false : iter->second->isEnabled;
+    auto iter = domainHandles_.find(domainHandle);
+    return iter == domainHandles_.end() ? false : iter->second->isEnabled;
 }
 
 bool MstxDomainMgr::isDomainEnable(const char* name)

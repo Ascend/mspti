@@ -81,6 +81,9 @@ void ProfEnableMstxFunc(ProfModule module);
 
 struct mstxDomainRegistration_st
 {
+    std::shared_ptr<std::string> name{nullptr};
+    bool isDestroyed{false};
+    bool isEnabled{true};
 };
 typedef struct mstxDomainRegistration_st MstxDomainHandle;
 typedef MstxDomainHandle* mstxDomainHandle_t;
@@ -93,17 +96,6 @@ namespace Mspti
 {
 class MstxInject
 {
-};
-
-struct MstxDomainAttr
-{
-    MstxDomainAttr() = default;
-    ~MstxDomainAttr() = default;
-
-    std::shared_ptr<MstxDomainHandle> handle{nullptr};
-    std::shared_ptr<std::string> name{nullptr};
-    bool isDestroyed{false};
-    bool isEnabled{true};
 };
 
 class MstxDomainMgr
@@ -130,8 +122,8 @@ class MstxDomainMgr
    private:
     static std::once_flag onceFlag;
     static mstxDomainHandle_t defaultDomainHandle_t;
-    // domainHandle, domainStatus
-    static std::unordered_map<mstxDomainHandle_t, std::shared_ptr<MstxDomainAttr>> domainHandleMap_;
+    // domainHandle -> domain handle, used to validate handles and keep them alive
+    static std::unordered_map<mstxDomainHandle_t, std::shared_ptr<MstxDomainHandle>> domainHandles_;
     // domainName
     static std::unordered_set<std::string> disableDomains_;
     std::mutex domainMutex_;
